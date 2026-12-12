@@ -248,7 +248,7 @@ private struct Caret: View {
 }
 
 /// Keep the field above the iOS keyboard even on a short landscape screen.
-private struct TouchKeyboardView: View {
+struct TouchKeyboardView: View {
     @ObservedObject var session: PadKeyboardSession
     @FocusState private var typing: Bool
 
