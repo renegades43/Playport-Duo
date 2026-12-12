@@ -14,6 +14,7 @@ concurrency:
 jobs:
   sdk:
     needs: tests
+    if: needs.tests.outputs.reuse != 'true'
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -35,6 +36,7 @@ jobs:
           if-no-files-found: error
   runtime:
     needs: tests
+    if: needs.tests.outputs.reuse != 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 360
     steps:
@@ -62,25 +64,49 @@ jobs:
           retention-days: 1
           if-no-files-found: error
   tests:
+    outputs:
+      reuse: ${{ steps.reuse.outputs.ready }}
     runs-on: xcode-27
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Check for identical runtime inputs from the previous Duo build
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=9346a10aca889acc9b4e92e8fa649d72314563ad
+          if git merge-base --is-ancestor "$base" HEAD &&
+            git diff --quiet "$base" HEAD -- . ':(exclude)app/Sources/S1Probe/UI/**/*.swift' ':(exclude)app/Sources/S1Probe/UI/*.swift' ':(exclude)app/Sources/S1Probe/PlayportApp.swift' ':(exclude)app/PlayportKit/**/*.swift' ':(exclude).github/workflows/duo.yml' ':(exclude)tools/tests/test_release_ci.py' &&
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16610193304" --jq 'select(.expired == false) | .workflow_run.head_sha' 2>/dev/null)" == "$base" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Run Swift controls and menu tests
         run: |
           source build/duo/xcode.sh
-          swift test --package-path app/PlayportKit --filter 'QuickMenuTests|SettingsModelTests|PadLayoutTests'
+          swift test --package-path app/PlayportKit --filter 'QuickMenuTests|SettingsModelTests|PadLayoutTests|SetupChecklistTests|PadKeyboardTests|ControlsSettingsTests'
   ipa:
     needs: [sdk, runtime, tests]
+    if: ${{ !cancelled() && needs.tests.result == 'success' && (needs.tests.outputs.reuse == 'true' || (needs.sdk.result == 'success' && needs.runtime.result == 'success')) }}
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify and reuse matching phone resources
+        if: needs.tests.outputs.reuse == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16610193304/zip" > "$RUNNER_TEMP/runtime.zip"
+          echo "6c5fc43aff39c169a88a9ef4a38084a5ae1655dd87a9f4b337605c791abe6623  $RUNNER_TEMP/runtime.zip" | shasum -a 256 -c -
+          unzip "$RUNNER_TEMP/runtime.zip" staged.tgz
       - uses: actions/download-artifact@v4
+        if: needs.tests.outputs.reuse != 'true'
         with:
           name: phone-resources
       - name: Package and verify unsigned app with PlayportJIT

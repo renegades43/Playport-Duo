@@ -43,6 +43,7 @@ struct PlayportApp: App {
 }
 
 struct RootView: View {
+    @ObservedObject private var router = PadRouter.shared
     @ObservedObject private var launch = TitleLaunch.shared
     @ObservedObject private var menu = InGameMenu.shared
     @ObservedObject private var textBar = GameTextBar.shared
@@ -131,6 +132,7 @@ struct RootView: View {
                 PadLayoutEditorView().zIndex(3).transition(.identity)
             }
         }
+        .environment(\.usesGamepad, router.controller != nil)
         .onChange(of: launch.running) { _, running in
             pageGone = false
             guard running else { return }

@@ -36,6 +36,8 @@ final class PadKeyboardSession: ObservableObject {
         self.placeholder = placeholder
         self.privacy = privacy
         state = PadKeyboard(text: text, maxLength: maxLength)
+        original = String(text.prefix(maxLength))
+        last = String(text.prefix(maxLength))
         self.changed = changed
         self.done = done
     }
@@ -82,7 +84,19 @@ final class PadKeyboardSession: ObservableObject {
     }
 
     /// The text `changed` last saw; a Shift or a caret move does not call it.
-    private lazy var last = state.string
+    private var last: String
+    private let original: String
+
+    func replaceText(_ value: String) {
+        edit { $0.replaceText(value) }
+    }
+
+    func cancel() {
+        PadModal.shared.close()
+        if last != original { changed?(original) }
+        if privacy == .secret { done("") }
+    }
+
     private func report() {
         let now = state.string
         guard now != last else { return }
@@ -230,5 +244,44 @@ private struct Caret: View {
         Rectangle().fill(PP.accent).frame(width: 2, height: 17)
             .opacity(on ? 1 : 0)
             .onAppear { withAnimation(.easeInOut(duration: 0.5).repeatForever()) { on = false } }
+    }
+}
+
+/// Keep the field above the iOS keyboard even on a short landscape screen.
+private struct TouchKeyboardView: View {
+    @ObservedObject var session: PadKeyboardSession
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        let value = Binding(get: { session.state.string }, set: { session.replaceText($0) })
+        ZStack(alignment: .top) {
+            Color.black.opacity(0.78).ignoresSafeArea()
+            VStack(spacing: 4) {
+                HStack {
+                    Button("Cancel") { session.cancel() }.frame(minHeight: 44)
+                    Spacer()
+                    Text(session.title).font(.headline).foregroundStyle(PP.text)
+                    Spacer()
+                    Button("Done") { session.finish() }.bold().frame(minHeight: 44)
+                }.tint(PP.accent)
+                Group {
+                    if session.privacy == .secret {
+                        SecureField(session.placeholder, text: value)
+                    } else {
+                        TextField(session.placeholder, text: value)
+                    }
+                }
+                .privacySensitive(session.privacy != .shown)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .submitLabel(.done).onSubmit { session.finish() }
+                .focused($typing).font(.title3).foregroundStyle(PP.text)
+                .padding(.horizontal, 14).frame(height: 48)
+                .background(PP.raised, in: RoundedRectangle(cornerRadius: 10))
+            }
+            .padding(.horizontal, 18).padding(.bottom, 16).frame(maxWidth: 600)
+            .background(PP.surface, in: RoundedRectangle(cornerRadius: 16))
+            .padding(.horizontal, 24).padding(.top, 8)
+        }
+        .onAppear { typing = true }
     }
 }

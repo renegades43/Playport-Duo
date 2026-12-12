@@ -49,6 +49,12 @@ public struct PadKeyboard: Equatable, Sendable {
         column = 0
     }
 
+    /// Native edits and controller edits share a single bounded buffer.
+    public mutating func replaceText(_ value: String) {
+        text = Array(value.prefix(maxLength))
+        caret = text.count
+    }
+
     public var string: String { String(text) }
     public var key: PadKey { Self.layout(layer)[row][column].key }
 

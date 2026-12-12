@@ -39,11 +39,25 @@ extension Color {
 }
 
 /// A controller button as the footer and the top bar draw it: a light pill with its name.
+extension EnvironmentValues {
+    @Entry var usesGamepad = false
+}
+
 struct PadGlyph: View {
+    @Environment(\.usesGamepad) private var usesGamepad
     let button: NavButton
     var inverted = false
 
     var body: some View {
+        if usesGamepad {
+            glyph
+        } else if button == .lb || button == .rb {
+            Image(systemName: button == .lb ? "chevron.left" : "chevron.right")
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+    }
+
+    private var glyph: some View {
         Text(Self.name(button))
             .font(.system(size: 11, weight: .bold))
             .foregroundStyle(inverted ? PP.accent : PP.background)
@@ -86,10 +100,31 @@ struct PadHint: Identifiable {
 /// `leading`: at the left with no rule above it, beside a panel at the right
 /// (GameOptions.dc.html), as a picker's own footer is.
 struct PadFooter: View {
+    @Environment(\.usesGamepad) private var usesGamepad
     let hints: [PadHint]
     var leading = false
 
     var body: some View {
+        if usesGamepad {
+            controllerFooter
+        } else if !hints.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(hints) { h in
+                        Button(action: h.action) {
+                            Text(h.label).font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(PP.text).padding(.horizontal, 18)
+                                .frame(minHeight: 44).background(PP.raised, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("hint-\(h.button.rawValue)")
+                    }
+                }.padding(.horizontal, 16)
+            }.fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var controllerFooter: some View {
         HStack(spacing: 10) {
             if !leading { Spacer(minLength: 0) }
             ForEach(hints) { h in

@@ -493,7 +493,7 @@ private struct LibraryGridView: View {
     }
 
     private var emptyText: String {
-        if !grid.search.isEmpty { return "Press B to clear the search." }
+        if !grid.search.isEmpty { return "Choose Clear search to start over." }
         if needsStore { return "Connect your \(grid.filter.label) account in Settings › Accounts to see your games here." }
         if grid.installedOnly {
             return "Install one from a store, or add one from Files: its folder or a .zip of it. Installed only is in Filter & sort (⧉)."

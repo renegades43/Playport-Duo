@@ -1394,6 +1394,20 @@ final class LibraryListTests: XCTestCase {
 }
 
 final class PadKeyboardTests: XCTestCase {
+    func testSwitchBetweenNativeAndControllerEditing() {
+        var keyboard = PadKeyboard(maxLength: 3)
+        keyboard.replaceText("A👋🏽BC")
+        XCTAssertEqual(keyboard.string, "A👋🏽B")
+        XCTAssertEqual(keyboard.caret, 3)
+        keyboard.press(.backspace)
+        keyboard.press(.char("!"))
+        XCTAssertEqual(keyboard.string, "A👋🏽!")
+        keyboard.replaceText("")
+        XCTAssertEqual(keyboard.caret, 0)
+        keyboard.press(.char("Z"))
+        XCTAssertEqual(keyboard.string, "Z")
+    }
+
     func testEveryLayerIsTenUnitsWideInFiveRows() {
         for layer in [PadKeyboard.Layer.lower, .upper, .symbols] {
             let rows = PadKeyboard.layout(layer)

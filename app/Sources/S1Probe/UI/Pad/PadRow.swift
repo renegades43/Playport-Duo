@@ -26,6 +26,7 @@ enum PadRowAccessory: Equatable {
 }
 
 struct PadRow: View {
+    @Environment(\.usesGamepad) private var usesGamepad
     let id: String
     let title: String
     var subtitle: String?
@@ -49,7 +50,7 @@ struct PadRow: View {
     @ObservedObject private var focus = PadFocus.shared
 
     var body: some View {
-        let selected = style == .plain && focus.focused == id
+        let selected = usesGamepad && style == .plain && focus.focused == id
         PadRowBody(title: title, subtitle: subtitle, subtitleLines: subtitleLines, style: style, destructive: destructive, selected: selected) {
             HStack(spacing: 6) {
                 if changed { Circle().fill(PP.accent).frame(width: 7, height: 7) }

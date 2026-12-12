@@ -243,6 +243,84 @@ struct SetupView: View {
     var body: some View {
         let _ = storedMethod
         let f = state.shown
+        Group {
+            if router.controller == nil {
+                touchChecklist(f)
+            } else {
+                controllerChecklist(f)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear {
+            state.follow()
+            state.showCompletionIfReady()
+        }
+        .onDisappear {
+            state.stopFollowing()
+            state.message = nil
+        }
+        .onChange(of: SetupChecklist.complete(f)) { _, _ in state.showCompletionIfReady() }
+        .onChange(of: modal.isUp) { _, up in if !up { state.showCompletionIfReady() } }
+        // `pad:` log lines name the steps' states (a dev build's driver reads them).
+        .onChange(of: SetupChecklist.summary(f)) { _, s in SetupState.log("checklist: " + s) }
+    }
+
+    private func touchChecklist(_ facts: SetupFacts) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("Set up Playport").font(PP.display(28))
+                    Spacer()
+                    if state.canLeave {
+                        Button(SetupChecklist.complete(facts) ? "Done" : "Back") {
+                            _ = AppNavigation.shared.back()
+                        }.frame(minHeight: 44)
+                    }
+                }
+                Text("Tap a step to get started. You can connect a controller anytime.").foregroundStyle(PP.soft)
+                if let message = state.message {
+                    Text(message).foregroundStyle(PP.accent).accessibilityIdentifier("setup-message")
+                }
+                ForEach(SetupChecklist.items(facts), id: \.step) { item in
+                    HStack(alignment: .top, spacing: 14) {
+                        Text(item.done ? "✓" : "\(item.step.number)").font(.headline)
+                            .foregroundStyle(item.done ? PP.background : PP.text)
+                            .frame(width: 32, height: 32)
+                            .background(item.done ? Color(hex: 0x7FD49A) : PP.line, in: Circle())
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(item.title).font(PP.display(20))
+                            Text(item.detail).font(.body).foregroundStyle(PP.soft)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let action = item.action {
+                                Button { run(item) } label: {
+                                    Text(action).font(.headline).foregroundStyle(PP.onAccent)
+                                        .padding(.horizontal, 16).frame(minHeight: 46)
+                                        .background(PP.accent, in: RoundedRectangle(cornerRadius: 12))
+                                }.buttonStyle(.plain)
+                            }
+                            if item.step == .pairing {
+                                if state.preview == nil {
+                                    Button("JIT method") { JitMethodPicker.show() }.frame(minHeight: 44)
+                                }
+                                if !facts.pairsOnPhone {
+                                    Button("How to make the file") { SetupRing.howTo() }.frame(minHeight: 44)
+                                }
+                            }
+                            if SetupChecklist.offersNotNow(item.step, facts, firstRun: state.inFirstRun) {
+                                Button("Not now") { state.skip(item.step) }.frame(minHeight: 44)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(16).background(PP.surface, in: RoundedRectangle(cornerRadius: 16))
+                }
+            }
+            .tint(PP.accent).foregroundStyle(PP.text)
+            .frame(maxWidth: 740).padding(24).padding(.bottom, 24)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func controllerChecklist(_ f: SetupFacts) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Let's get you playing").font(PP.display(30))
@@ -265,19 +343,6 @@ struct SetupView: View {
         }
         .foregroundStyle(PP.text)
         .padding(.horizontal, 44)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onAppear {
-            state.follow()
-            state.showCompletionIfReady()
-        }
-        .onDisappear {
-            state.stopFollowing()
-            state.message = nil
-        }
-        .onChange(of: SetupChecklist.complete(f)) { _, _ in state.showCompletionIfReady() }
-        .onChange(of: modal.isUp) { _, up in if !up { state.showCompletionIfReady() } }
-        // `pad:` log lines name the steps' states (a dev build's driver reads them).
-        .onChange(of: SetupChecklist.summary(f)) { _, s in SetupState.log("checklist: " + s) }
     }
 
     private func card(_ item: SetupItem) -> some View {

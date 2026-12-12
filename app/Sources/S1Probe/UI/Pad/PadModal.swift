@@ -113,11 +113,17 @@ final class PadModal: ObservableObject {
 
 /// Draws the modal that is up over the whole shell.
 struct PadModalHost: View {
+    @Environment(\.usesGamepad) private var usesGamepad
     @ObservedObject private var modal = PadModal.shared
 
     var body: some View {
         switch modal.content {
-        case .keyboard(let k): PadKeyboardView(session: k).transition(.move(edge: .bottom))
+        case .keyboard(let k):
+            if usesGamepad {
+                PadKeyboardView(session: k).transition(.move(edge: .bottom))
+            } else {
+                TouchKeyboardView(session: k).id(ObjectIdentifier(k))
+            }
         case .picker(let p): PadPickerPanel(session: p).transition(.opacity)
         case .actionPicker(let p): ActionPickerView(session: p).transition(.opacity)
         case .cloud(let c): CloudConflictView(session: c).transition(.opacity)

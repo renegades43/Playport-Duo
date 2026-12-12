@@ -732,7 +732,7 @@ private struct GameDetailPage: View {
             // The on-screen controller is a pad of its own (VirtualGamepad.swift).
             Text("The virtual gamepad is on for this game.")
         } else if controllers == 0 {
-            Text("No controller is connected. Connect it now: a game may not notice one connected later.")
+            Text("Use touch controls or connect a controller before starting the game.")
                 .foregroundStyle(.orange)
         } else {
             Text("Your controller is connected.")

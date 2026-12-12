@@ -206,6 +206,7 @@ final class SignInState: ObservableObject {
 }
 
 struct SignInView: View {
+    @Environment(\.usesGamepad) private var usesGamepad
     static let cardItem = "signin:phone"
     static let qrItem = "signin:qr"
     static let startItem = cardItem
@@ -218,6 +219,17 @@ struct SignInView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        Group {
+            if usesGamepad {
+                cards
+            } else {
+                ScrollView { cards.padding(.bottom, 16) }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var cards: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 14) {
                 Text("Sign in to Steam").font(PP.display(28))
@@ -277,6 +289,11 @@ struct SignInView: View {
                     .font(.system(size: 11)).foregroundStyle(PP.muted)
             }
             nameField(card)
+            if !usesGamepad, let action = card.action {
+                Text(action).font(.headline).foregroundStyle(PP.onAccent)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(PP.accent, in: RoundedRectangle(cornerRadius: 10))
+            }
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

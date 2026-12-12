@@ -94,10 +94,8 @@ struct LaunchScreen: View {
 }
 
 extension LaunchScreen {
-    /// No controller (until one connects, and never with the virtual gamepad) and Steam signed out.
     private var notes: [String] {
-        let pad = router.controller != nil || VirtualGamepad.shared.enabled
-        return setup.launchNotes.filter { !pad || $0 != SetupChecklist.noController }
+        setup.launchNotes.filter { $0 != SetupChecklist.noController }
     }
 }
 

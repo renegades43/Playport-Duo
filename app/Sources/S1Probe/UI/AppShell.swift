@@ -28,6 +28,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct AppShell: View {
+    @Environment(\.usesGamepad) private var usesGamepad
     typealias Page = AppNavigation.Page
 
     @StateObject private var model = SteamAccountModel()
@@ -55,12 +56,12 @@ struct AppShell: View {
         VStack(spacing: 0) {
             if !nav.settings && !nav.setup && !nav.signIn && !nav.onGamePage { TopBar(installs: model.installs).openingChrome() }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            if !panelUp {
-                PadFooter(hints: hints).overlay(alignment: .leading) {
+            if !panelUp && (usesGamepad || !touchHints.isEmpty) {
+                PadFooter(hints: usesGamepad ? hints : touchHints).overlay(alignment: .leading) {
                     // The checklist's grey note at the left (Setup.dc.html). A narrow shell (an
                     // iPhone Duo's cover panel, UI/PanelFit.swift) has no room beside the hints.
                     if !narrow, onSetup, !modal.isUp { Text(SetupView.footerNote).font(.system(size: 12)).foregroundStyle(PP.muted).padding(.leading, 44) }
-                    if !narrow, nav.signIn, !modal.isUp { Text(SignInView.footerNote).font(.system(size: 12)).foregroundStyle(PP.muted).padding(.leading, 44) }
+                    if usesGamepad, !narrow, nav.signIn, !modal.isUp { Text(SignInView.footerNote).font(.system(size: 12)).foregroundStyle(PP.muted).padding(.leading, 44) }
                 }
                 .onGeometryChange(for: Bool.self) { $0.size.width < 800 } action: { narrow = $0 }
                 // A picker or the keyboard draws its own footer; this one would show
@@ -172,6 +173,7 @@ struct AppShell: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                PadRouter.shared.refreshControllers()
                 model.sceneBecameActive()
                 library.refresh()
             } else {
@@ -219,6 +221,13 @@ struct AppShell: View {
     // MARK: buttons
 
     /// The footer: what each button does here.
+    private var touchHints: [PadHint] {
+        if onSetup { return [] }
+        if nav.signIn { return hints.filter { $0.button == .b } }
+        if nav.onGamePage || ControllerMapRing.isUp { return hints.filter { $0.button != .a } }
+        return hints.filter { $0.button == .b || (nav.page == .downloads && $0.button == .y) }
+    }
+
     private var hints: [PadHint] {
         if nav.signIn { return SignInState.shared.hints(model) }
         if ControllerMapRing.isUp { return ControllerMapRing.hints }
@@ -346,7 +355,7 @@ private struct TopBar: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Button { router.send(.lb) } label: { PadGlyph(button: .lb).topBarTarget() }.buttonStyle(.plain)
+            if router.controller != nil { Button { router.send(.lb) } label: { PadGlyph(button: .lb).topBarTarget() }.buttonStyle(.plain) }
             ForEach(AppNavigation.Page.allCases, id: \.self) { p in
                 Button { nav.show(p) } label: {
                     // The Downloads count sits in the page's pill, highlighted with it.
@@ -368,11 +377,11 @@ private struct TopBar: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("page-\(p.rawValue)")
             }
-            Button { router.send(.rb) } label: { PadGlyph(button: .rb).topBarTarget() }.buttonStyle(.plain)
+            if router.controller != nil { Button { router.send(.rb) } label: { PadGlyph(button: .rb).topBarTarget() }.buttonStyle(.plain) }
             Spacer(minLength: 8)
             if nav.page == .downloads {
                 StorageBar()
-            } else {
+            } else if router.controller != nil {
                 HStack(spacing: 6) {
                     Image(systemName: router.controller == nil ? "gamecontroller" : "gamecontroller.fill")
                     Text(controllerText).lineLimit(1)
