@@ -207,6 +207,13 @@ final class OnScreenControls: ObservableObject {
         place()
     }
 
+    private var duoSplit = false
+    func setDuoSplit(_ split: Bool) {
+        guard split != duoSplit else { return }
+        duoSplit = split
+        update()
+    }
+
     private func update() {
         guard started else { return }
         let launch = TitleLaunch.shared
@@ -214,11 +221,11 @@ final class OnScreenControls: ObservableObject {
         let defaults = ControlsStore.shared.defaults
         let compat = launch.titleID.flatMap { LaunchSettingsStore.compat.entry(for: $0)?.controls }
         let s = ControlsState.resolve(game: game, defaults: defaults, controllerConnected: controllers > 0, compat: compat)
-        let newLayout = s.drawnLayout
+        let newLayout = duoSplit ? nil : s.drawnLayout
         let drawNow = (newLayout != nil || keyboard) && launch.running && launch.step == .drawing && !launch.quitting
             && !guestHeld && !dialog
         let changed = s != state || drawNow != drawn || newLayout != layout || keyboard != (keyboardLayout != nil)
-        guard changed || padOn != (s.padConnected && launch.running) else { return }
+        guard changed || padOn != (s.padConnected && launch.running && !duoSplit) else { return }
         let layoutChanged = newLayout != layout || keyboard != (keyboardLayout != nil)
         if drawNow != drawn || (drawNow && layoutChanged) {
             Self.log(drawNow ? (keyboard ? "shown (touch keyboard)"
@@ -234,7 +241,7 @@ final class OnScreenControls: ObservableObject {
         state = s
         drawn = drawNow
         layout = newLayout
-        padOn = s.padConnected && launch.running
+        padOn = s.padConnected && launch.running && !duoSplit
         if padOn != loggedPad {
             loggedPad = padOn
             Self.log(padOn ? "player 1 is the controls' pad (\(s.layout.title))" : "the controls' pad left player 1")

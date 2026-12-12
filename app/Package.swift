@@ -26,8 +26,9 @@ let variant = Context.environment["PLAYPORT_VARIANT"] ?? "dev"
 guard variant == "dev" || variant == "release" else {
     fatalError("PLAYPORT_VARIANT must be dev or release, not \(variant)")
 }
-let release = variant == "release"
-let app = release ? "Playport" : "S1Probe"
+let duoXcode = Context.environment["PLAYPORT_DUO_XCODE"] == "1"
+let release = duoXcode || variant == "release"
+let app = release && !duoXcode ? "Playport" : "S1Probe"
 
 let package = Package(
     name: app,
@@ -194,7 +195,7 @@ let package = Package(
         // built by build/stages/idevice.sh and staged as Staged/lib/libidevice_ffi.a.
         .target(
             name: "Relaunch",
-            linkerSettings: [.unsafeFlags(["-L\(lib)", "-lidevice_ffi"])]
+            linkerSettings: duoXcode ? [] : [.unsafeFlags(["-L\(lib)", "-lidevice_ffi"])]
         ),
     ]
 )

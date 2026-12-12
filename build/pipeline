@@ -173,12 +173,14 @@ stage_inputs() {
         say "building LD64 (build/toolchain/ld64.sh; log: $RUN/logs/ld64.log)"
         bash "$HERE/toolchain/ld64.sh" > "$RUN/logs/ld64.log" 2>&1 || say "build/toolchain/ld64.sh failed"
     fi
-    if [ ! -x "$XTOOL" ] && [ "$XTOOL" = "$PLAYPORT_BUILD/inputs/xtool-src/.build/release/xtool" ]; then
+    local need_xtool=0
+    if [[ "$TO" == app || "$TO" == verify ]]; then need_xtool=1; fi
+    if [ "$need_xtool" = 1 ] && [ ! -x "$XTOOL" ] && [ "$XTOOL" = "$PLAYPORT_BUILD/inputs/xtool-src/.build/release/xtool" ]; then
         say "building XTOOL (build/toolchain/xtool.sh; log: $RUN/logs/xtool.log)"
         bash "$HERE/toolchain/xtool.sh" > "$RUN/logs/xtool.log" 2>&1 || say "build/toolchain/xtool.sh failed"
     fi
     [ -x "$LD64" ] || { say "missing LD64: $LD64 (build/toolchain/ld64.sh)"; missing=1; }
-    [ -x "$XTOOL" ] || { say "missing XTOOL: $XTOOL (build/toolchain/xtool.sh)"; missing=1; }
+    [ "$need_xtool" = 0 ] || [ -x "$XTOOL" ] || { say "missing XTOOL: $XTOOL (build/toolchain/xtool.sh)"; missing=1; }
     # The pins.lock Rust with the iOS std, installed on demand into RUST_ROOT like ld64 and xtool.
     if ! RUSTUP_HOME=$RUST_ROOT/rustup "$RUST_ROOT/cargo/bin/rustc" --version 2>/dev/null | grep -q "^rustc $(pin rust) "; then
         say "installing Rust $(pin rust) (build/toolchain/rust.sh; log: $RUN/logs/rust.log)"
@@ -194,13 +196,13 @@ stage_inputs() {
         [ -f "$inc/arm_neon.h" ] ||
             { say "copying clang $v resource headers into the SDK"; mkdir -p "$inc"; rsync -a --delete "$d/" "$inc/"; }
     done
-    grep -q INCREASED_MEMORY_LIMIT "$XTOOL" ||
+    [ "$need_xtool" = 0 ] || grep -q INCREASED_MEMORY_LIMIT "$XTOOL" ||
         { say "XTOOL lacks the increased-memory-limit patch (build/toolchain/xtool.sh)"; exit 1; }
     {
         echo "clang: $(clang --version | head -1)"
         echo "llvm-mingw: $("$LLVM_MINGW/bin/clang" --version | head -1)"
         echo "ld64: $("$LD64" -v 2>&1 | head -1)"
-        echo "xtool: $("$XTOOL" --version 2>&1 | head -1)"
+        if [ "$need_xtool" = 1 ]; then echo "xtool: $("$XTOOL" --version 2>&1 | head -1)"; fi
         echo "rust: $(RUSTUP_HOME=$RUST_ROOT/rustup "$RUST_ROOT/cargo/bin/rustc" --version 2>&1 | head -1)"
         echo "swift: $(swift --version 2>&1 | head -1)"
         echo "sdk: $(ls -d "$IOSSDK" "$MACSDK" | xargs -n1 basename | tr '\n' ' ')"
