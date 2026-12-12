@@ -117,6 +117,7 @@ enum ControllerMapAccess {
 }
 
 struct ControllerMapView: View {
+    @Environment(\.usesGamepad) private var usesGamepad
     static let modeID = "ctl:mode"
     static let lookSpeedID = "ctl:lookSpeed"
     static let resetAllID = "ctl:resetAll"
@@ -143,7 +144,7 @@ struct ControllerMapView: View {
                     PadPicture(lit: ringedRow, mode: map.mode)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     if map.mode != .controller { lookSpeedRow }
-                    Text(Self.hint(map.mode)).font(.system(size: 12)).foregroundStyle(PP.muted)
+                    Text(usesGamepad ? Self.hint(map.mode) : "Tap a mode or choose an input to edit its mapping.").font(.system(size: 12)).foregroundStyle(PP.muted)
                         .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
                         .frame(maxWidth: .infinity)
                         .accessibilityIdentifier("controller-page-hint")

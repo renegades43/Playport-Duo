@@ -237,9 +237,18 @@ struct SignInView: View {
                     .font(.system(size: 13)).foregroundStyle(PP.muted).lineLimit(1).minimumScaleFactor(0.8)
             }
             .padding(.top, 20).padding(.bottom, 12)
-            HStack(alignment: .top, spacing: 16) {
-                phoneCard
-                qrCard.frame(width: 330)
+            Group {
+                if usesGamepad {
+                    HStack(alignment: .top, spacing: 16) {
+                        phoneCard
+                        qrCard.frame(width: 330)
+                    }
+                } else {
+                    VStack(spacing: 16) {
+                        phoneCard
+                        qrCard
+                    }.frame(maxWidth: 700)
+                }
             }
             // Clear of the footer's line, the ring too (SignIn.dc.html: 14 pt).
             .padding(.bottom, 14)
@@ -270,7 +279,7 @@ struct SignInView: View {
                     HStack(alignment: .top, spacing: 10) {
                         Text("\(i + 1)").font(.system(size: 11, weight: .bold))
                             .frame(width: 20, height: 20).background(PP.line, in: Circle())
-                        Text(step).font(.system(size: 13)).foregroundStyle(PP.soft).lineSpacing(2)
+                        Text(!usesGamepad && i == 0 ? "Tap here to enter your Steam account name." : step).font(.system(size: 13)).foregroundStyle(PP.soft).lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -357,7 +366,7 @@ struct SignInView: View {
     private func qrText(_ p: PairingModel, at date: Date) -> String {
         let path = "Steam app › Steam Guard › Scan a QR code."
         switch p.phase {
-        case .intro: return path + " RB shows a code."
+        case .intro: return path + (usesGamepad ? " RB shows a code." : " Tap here to show a code.")
         case .showingCode(let c): return path + " Code \(c.fingerprint), new code in \(p.countdown(at: date))."
         default: return p.message
         }

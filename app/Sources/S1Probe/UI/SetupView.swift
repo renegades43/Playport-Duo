@@ -243,7 +243,7 @@ struct SetupView: View {
     var body: some View {
         let _ = storedMethod
         let f = state.shown
-        Group {
+        ZStack {
             if router.controller == nil {
                 touchChecklist(f)
             } else {

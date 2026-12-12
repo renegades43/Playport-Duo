@@ -224,8 +224,13 @@ struct AppShell: View {
     private var touchHints: [PadHint] {
         if onSetup { return [] }
         if nav.signIn { return hints.filter { $0.button == .b } }
+        if nav.settings {
+            return [PadHint(button: .b, label: "Back") {
+                if nav.licences.isEmpty { _ = nav.back() } else { nav.closeLicence() }
+            }]
+        }
         if nav.onGamePage || ControllerMapRing.isUp { return hints.filter { $0.button != .a } }
-        return hints.filter { $0.button == .b || (nav.page == .downloads && $0.button == .y) }
+        return hints.filter { $0.button == .b || (nav.page == .downloads && ($0.button == .y || $0.button == .x)) }
     }
 
     private var hints: [PadHint] {
