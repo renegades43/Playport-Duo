@@ -4,10 +4,11 @@
 Approve each entire executable workflow, not an upload-command/suffix denylist.
 New jobs/actions/scripts/permissions must be reviewed here as well as in YAML.
 checks.yml tests the source; pages.yml publishes site/ (the landing page) and
-nothing else.
+nothing else. This fork also allows the exact unsigned Duo workflow pinned below.
 This cannot defend against changes to this test or uploads hidden in tested code.
 """
 
+import hashlib
 from pathlib import Path
 import tempfile
 import unittest
@@ -84,12 +85,19 @@ def executable_lines(text):
     return [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
 
 
-def workflow_problems(directory):
+DUO_SHA = "33059bef2c79e584c65f8ce078b86d2a7ca9881301d669b88e87f1941711974e"
+
+def workflow_problems(directory, duo=False):
     """Check the complete workflow directory, including untracked new workflows."""
     directory = Path(directory)
     if directory.is_symlink() or not directory.is_dir():
         return ["workflow directory must be a regular directory"]
     entries = sorted(directory.iterdir())
+    if duo:
+        workflow = directory / "duo.yml"
+        if workflow.is_symlink() or not workflow.is_file() or hashlib.sha256(workflow.read_bytes()).hexdigest() != DUO_SHA:
+            return ["missing or unreviewed Duo workflow"]
+        entries.remove(workflow)
     if [entry.name for entry in entries] != sorted(APPROVED):
         return ["only the reviewed checks.yml and pages.yml workflows are allowed"]
     for workflow in entries:
@@ -106,8 +114,8 @@ def workflow_problems(directory):
 
 
 class PublicCI(unittest.TestCase):
-    def test_repository_workflows_are_source_only(self):
-        self.assertEqual(workflow_problems(REPO / ".github/workflows"), [])
+    def test_repository_workflows_match_reviewed_versions(self):
+        self.assertEqual(workflow_problems(REPO / ".github/workflows", duo=True), [])
 
 
 class PolicyRegressions(unittest.TestCase):
@@ -126,6 +134,15 @@ class PolicyRegressions(unittest.TestCase):
     def reject(self, text):
         self.workflow.write_text(text, encoding="utf-8")
         self.assertTrue(workflow_problems(self.directory))
+
+    def test_duo_is_exact_and_opt_in(self):
+        workflow = self.directory / "duo.yml"
+        original = (REPO / ".github/workflows/duo.yml").read_bytes()
+        workflow.write_bytes(original)
+        self.assertTrue(workflow_problems(self.directory))
+        self.assertEqual(workflow_problems(self.directory, duo=True), [])
+        workflow.write_bytes(original.replace(b"contents: read", b"contents: write"))
+        self.assertTrue(workflow_problems(self.directory, duo=True))
 
     def test_approved_workflow_and_full_line_comments(self):
         self.assertEqual(workflow_problems(self.directory), [])

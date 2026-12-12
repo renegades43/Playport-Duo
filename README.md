@@ -1,3 +1,39 @@
+# Playport Duo for iPhone
+
+Unofficial fork combining Playport 0.5.0 and subsequent upstream fixes through
+`06e83ca5` with [De-Os’s Duo changes](https://github.com/playportdev/playport/pull/83)
+and build work from [KevZhi](https://github.com/KevZhi/playport/tree/iphone-duo).
+The upstream links below describe the official app. The Duo build is experimental.
+
+## Get the unsigned IPA
+
+1. Open [Playport Duo IPA](https://github.com/renegades43/Playport-Duo/actions/workflows/duo.yml)
+   while signed in. Choose a successful run on main and download **Playport-Duo-unsigned**
+   under Artifacts. Intermediate files such as phone-resources are for the build only.
+2. Unzip the download. Sign **Playport-Duo-unsigned.ipa** in Feather with your own
+   developer certificate. Keep **PlayportJIT** and the **Increased Memory Limit** entitlement.
+   The included SHA256SUMS applies before signing. Keep personal certificates and pairing files off GitHub.
+3. Enable Developer Mode, connect LocalDevVPN for built-in JIT and follow the setup checklist.
+   On the game page, enable **Virtual gamepad** under Game options before launch. Open the
+   Duo upright to put the game above the controls. Edit layouts under **Settings → Virtual gamepad**.
+   The game keeps its launch resolution when moving between displays. Game compatibility varies.
+
+## Build and update
+
+Changes to the app, runtime, pins or workflow on main or iphone-duo trigger an unsigned build.
+Use **Run workflow** to rebuild manually. Downloads expire after 30 days. This fork does
+not automatically merge upstream changes. Sync the fork after reviewing upstream changes,
+resolve conflicts and recheck the build. The workflow uses standard GitHub runners, stages
+dependencies on ARM Linux and packages the app with Xcode 27.1 or later in the 27 series.
+The runtime and SDK jobs must start together. If the SDK handoff times out, rerun all jobs.
+The tests in tools/tests/test_release_ci.py pin the exact reviewed workflow.
+
+This is a personal test build. Each finished artifact includes the fork source snapshot,
+build revision and checksums. For redistribution follow [the full source and licensing procedure](docs/DISTRIBUTION.md)
+including the third-party sources. The snapshot alone omits external dependencies.
+
+---
+
 <div align="center">
 
 <img src="site/logo.svg" width="128" alt="Playport">

@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Playport Duo IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, iphone-duo]
+    paths: ['app/**', 'build/**', 'patches/**', 'pins.lock', 'upstream/**', '.github/workflows/duo.yml']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: duo-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  sdk:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare encrypted SDK for this build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash build/duo/sdk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-transfer
+          path: |
+            sdk.enc
+            key.enc
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+  runtime:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate one-time recipient key
+        run: |
+          openssl genrsa -out "$RUNNER_TEMP/private.pem" 3072
+          openssl pkey -in "$RUNNER_TEMP/private.pem" -pubout -out "$RUNNER_TEMP/key.pem"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recipient
+          path: ${{ runner.temp }}/key.pem
+          retention-days: 1
+      - name: Build and stage the Windows runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash build/duo/runtime.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-resources
+          path: staged.tgz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+  tests:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run Swift controls and menu tests
+        run: |
+          source build/duo/xcode.sh
+          swift test --package-path app/PlayportKit --filter 'QuickMenuTests|SettingsModelTests|PadLayoutTests'
+  ipa:
+    needs: [sdk, runtime, tests]
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: phone-resources
+      - name: Package and verify unsigned app with PlayportJIT
+        run: bash build/duo/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Playport-Duo-unsigned
+          path: |
+            Playport-Duo-unsigned.ipa
+            Playport-Duo-source.tar.gz
+            Playport-Duo.entitlements
+            REVISION.txt
+            SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
