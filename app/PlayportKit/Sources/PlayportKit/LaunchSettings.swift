@@ -124,7 +124,7 @@ public struct LaunchSettings: Codable, Equatable, Sendable {
         graphicsOptions = try c.decodeIfPresent(String.self, forKey: .graphicsOptions) ?? ""
         windowsServices = try c.decodeIfPresent(Bool.self, forKey: .windowsServices)
         khronosVulkanLoader = try c.decodeIfPresent(Bool.self, forKey: .khronosVulkanLoader)
-        endLauncherAfterSignIn = try c.decodeIfPresent(Bool.self, forKey: .endLauncherAfterSignIn,
+        endLauncherAfterSignIn = try c.decodeIfPresent(Bool.self, forKey: .endLauncherAfterSignIn)
         virtualPad = try c.decodeIfPresent(Bool.self, forKey: .virtualPad)
         virtualPadLayout = try c.decodeIfPresent(String.self, forKey: .virtualPadLayout)
     }

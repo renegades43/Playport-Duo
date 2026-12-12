@@ -2349,6 +2349,18 @@ final class LicencesTests: XCTestCase {
 }
 
 final class PadLayoutTests: XCTestCase {
+    func testDuoSettingsRoundTripAndOlderSaves() throws {
+        let legacy = try JSONDecoder().decode(LaunchSettings.self, from: Data("{}".utf8))
+        XCTAssertFalse(LaunchSettings.resolve(game: legacy, global: LaunchSettings()).virtualPad)
+        let game = LaunchSettings(windowsServices: true, virtualPad: true, virtualPadLayout: "my-pad")
+        let data = try JSONEncoder().encode(game)
+        let decoded = try JSONDecoder().decode(LaunchSettings.self, from: data)
+        let settings = LaunchSettings.resolve(game: decoded, global: LaunchSettings())
+        XCTAssertTrue(settings.windowsServices)
+        XCTAssertTrue(settings.virtualPad)
+        XCTAssertEqual(settings.virtualPadLayout, "my-pad")
+    }
+
     func testAPhoneStartsWithXboxsAndPlayStationsLayouts() {
         let all = PadLayouts()
         XCTAssertEqual(all.layouts.map(\.name), ["Xbox", "PlayStation"])

@@ -85,7 +85,7 @@ def executable_lines(text):
     return [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
 
 
-DUO_SHA = "33059bef2c79e584c65f8ce078b86d2a7ca9881301d669b88e87f1941711974e"
+DUO_SHA = "0a02cf2bbe45bdf2337dc01529ef3c8f72e0073abb9932611883d66869a8d84d"
 
 def workflow_problems(directory, duo=False):
     """Check the complete workflow directory, including untracked new workflows."""
