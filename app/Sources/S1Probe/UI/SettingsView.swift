@@ -393,8 +393,8 @@ private struct DownloadSettings: View {
                           subtitle: "Queued when Steam has a new version", on: $autoUpdate)
         SettingsSwitchRow(id: "cellular", title: "Download over cellular",
                           subtitle: "Wi-Fi only when off · " + network.summary, on: $cellular)
-        SettingsSwitchRow(id: "dim", title: "Dim the screen while downloading",
-                          subtitle: "After a minute without input", on: $dim)
+        SettingsSwitchRow(id: "dim", title: "Dim Playport while downloading",
+                          subtitle: "Full screen only, after a minute without input", on: $dim)
         SettingsSwitchRow(id: "steamCloud", title: "Sync saves with Steam Cloud",
                           subtitle: "For every game that supports it", on: $steamCloud)
         SettingsNote(text: "A game's saves come from Steam Cloud when its page opens, and go back after a play. "

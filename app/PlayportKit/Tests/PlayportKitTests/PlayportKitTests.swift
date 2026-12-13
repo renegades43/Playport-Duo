@@ -1753,12 +1753,23 @@ final class DownloadQueueTests: XCTestCase {
     }
 
     func testDownloadModeDimsAfterAMinute() {
-        XCTAssertFalse(DownloadMode.shouldDim(idleFor: 59, downloading: true, enabled: true))
-        XCTAssertTrue(DownloadMode.shouldDim(idleFor: 60, downloading: true, enabled: true))
-        XCTAssertFalse(DownloadMode.shouldDim(idleFor: 600, downloading: false, enabled: true))
-        XCTAssertFalse(DownloadMode.shouldDim(idleFor: 600, downloading: true, enabled: false))
-        XCTAssertEqual(DownloadMode.dimmed(from: 0.8), 0.05)
-        XCTAssertEqual(DownloadMode.dimmed(from: 0.01), 0.01)
+        XCTAssertFalse(DownloadMode.shouldDim(idleFor: 59, downloading: true, enabled: true, fullScreen: true))
+        XCTAssertTrue(DownloadMode.shouldDim(idleFor: 60, downloading: true, enabled: true, fullScreen: true))
+        XCTAssertFalse(DownloadMode.shouldDim(idleFor: 600, downloading: false, enabled: true, fullScreen: true))
+        XCTAssertFalse(DownloadMode.shouldDim(idleFor: 600, downloading: true, enabled: false, fullScreen: true))
+    }
+
+    func testDownloadModeStaysAwakeInMultitasking() {
+        let display = CGSize(width: 951, height: 669)
+        for size in [CGSize(width: 469, height: 669), CGSize(width: 951, height: 334),
+                     CGSize(width: 680, height: 460), CGSize.zero] {
+            let full = DownloadMode.coversDisplay(window: size, display: display)
+            XCTAssertFalse(full)
+            XCTAssertFalse(DownloadMode.shouldDim(idleFor: 3600, downloading: true, enabled: true, fullScreen: full))
+        }
+        XCTAssertTrue(DownloadMode.coversDisplay(window: display, display: display))
+        XCTAssertTrue(DownloadMode.coversDisplay(window: CGSize(width: 950.5, height: 669), display: display))
+        XCTAssertFalse(DownloadMode.coversDisplay(window: .zero, display: .zero))
     }
 }
 

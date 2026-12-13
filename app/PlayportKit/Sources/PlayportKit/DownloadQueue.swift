@@ -17,7 +17,7 @@
 //   when Settings › Downloads says so, once per build: a cancelled one waits
 //   for the next build.
 // - DownloadRate: speed over the last seconds, and the time left.
-// - DownloadMode: when the screen dims while a download runs.
+// - DownloadMode: when to show the full-screen download overlay.
 
 import Foundation
 import SteamClientKit
@@ -378,18 +378,19 @@ public struct DownloadRate: Sendable {
     }
 }
 
-/// Download mode (DownloadMode.dc.html): a black page with the progress and
-/// the screen turned down, after a minute without input while a download
-/// runs and Settings › Downloads' dim switch is on.
+/// The black progress view is local to Playport. Only show it automatically
+/// while the active window occupies the entire display.
 public enum DownloadMode {
     public static let idleAfter: TimeInterval = 60
 
-    public static func shouldDim(idleFor: TimeInterval, downloading: Bool, enabled: Bool) -> Bool {
-        enabled && downloading && idleFor >= idleAfter
+    public static func coversDisplay(window: CGSize, display: CGSize) -> Bool {
+        guard window.width > 0, window.height > 0, display.width > 0, display.height > 0 else { return false }
+        // Allow a point of rounding. Compare both axes to handle side-by-side
+        // windows and windows that span the width but only part of the height.
+        return abs(window.width - display.width) <= 1 && abs(window.height - display.height) <= 1
     }
 
-    /// The brightness Download mode sets: low, and never above what the player had.
-    public static func dimmed(from brightness: Double) -> Double {
-        min(brightness, 0.05)
+    public static func shouldDim(idleFor: TimeInterval, downloading: Bool, enabled: Bool, fullScreen: Bool) -> Bool {
+        fullScreen && enabled && downloading && idleFor >= idleAfter
     }
 }

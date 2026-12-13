@@ -171,8 +171,13 @@ struct AppShell: View {
             UIDriver.sceneChanged(active: scenePhase == .active)
             #endif
         }
+        // Wake immediately when the divider moves, even if iOS keeps the scene active.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
+            DownloadDimmer.shared.wake()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                DownloadDimmer.shared.wake()
                 PadRouter.shared.refreshControllers()
                 model.sceneBecameActive()
                 library.refresh()

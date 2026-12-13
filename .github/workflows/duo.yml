@@ -87,7 +87,7 @@ jobs:
       - name: Run Swift controls and menu tests
         run: |
           source build/duo/xcode.sh
-          swift test --package-path app/PlayportKit --filter 'QuickMenuTests|SettingsModelTests|PadLayoutTests|SetupChecklistTests|PadKeyboardTests|ControlsSettingsTests|WindowLayoutTests'
+          swift test --package-path app/PlayportKit --filter 'QuickMenuTests|SettingsModelTests|PadLayoutTests|SetupChecklistTests|PadKeyboardTests|ControlsSettingsTests|WindowLayoutTests|DownloadQueueTests'
           swift test --package-path app/HostIOKit --filter 'PadTests|InputMixerTests|GuestPadGateTests|DisplayTests|LifecycleTests|TouchPointerTests|PointerTests|DuoViewportTests'
   ipa:
     needs: [sdk, runtime, tests]

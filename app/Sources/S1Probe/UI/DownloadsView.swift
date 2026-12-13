@@ -9,9 +9,8 @@
 //
 // Download mode (DownloadMode.dc.html): after a minute without input while a
 // download runs, and when Settings › Downloads' dim switch is on, a black
-// page with the progress covers the app and the screen's brightness goes
-// down; any button or tap wakes it and puts the brightness back
-// (DownloadDimmer). Dim now does the same at once.
+// page covers only Playport in full screen. Dim now shows that page in
+// the current window. Neither action changes the device's brightness.
 
 import PlayportKit
 import SteamClientKit
@@ -85,7 +84,7 @@ struct DownloadsPage: View {
     private var whileYouWait: some View {
         VStack(alignment: .leading, spacing: 8) {
             SmallCaps("While you wait")
-            Text("Downloads need Playport open. After a minute the screen dims to save power; plug in for big games.")
+            Text("Keep Playport open. Automatic dimming only applies in full screen.")
                 .font(.system(size: 13)).foregroundStyle(PP.soft).lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
@@ -300,20 +299,21 @@ struct StorageBar: View {
 
 // MARK: Download mode
 
-/// Download mode's state: when the app last had input, and the brightness to put back.
+/// Track input inside Playport only. Other apps do not send their touches here.
 @MainActor
 final class DownloadDimmer: ObservableObject {
     static let shared = DownloadDimmer()
 
     @Published private(set) var dimmed = false
     private var lastInput = Date()
-    private var saved: CGFloat?
+    private var automatic = false
     private var clock: Timer?
     private weak var installs: Downloads?
 
     /// Once, when the product UI appears.
     func start(installs: Downloads) {
         self.installs = installs
+        wake()
         watchTouches()
         guard clock == nil else { return }
         clock = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
@@ -324,44 +324,47 @@ final class DownloadDimmer: ObservableObject {
     /// A button or a touch: the minute starts again.
     func input() { lastInput = Date() }
 
-    /// Any button or tap while dimmed: the app again, at the player's brightness.
+    /// Any button or tap dismisses the progress overlay.
     func wake() {
         lastInput = Date()
         guard dimmed else { return }
         dimmed = false
-        if let saved, let screen = Self.screen { screen.brightness = saved }
-        saved = nil
+        automatic = false
         LibraryModel.log("download mode: woken")
     }
 
-    /// Dim now (Downloads' While you wait).
-    func dimNow() { dim() }
+    /// A manual request is local even in a shared window.
+    func dimNow() { dim(automatically: false) }
 
-    /// Leaving the screen: the brightness goes back at once.
     func sceneLeftActive() { wake() }
 
     private func check() {
-        guard !dimmed, UIApplication.shared.applicationState == .active, !TitleLaunch.shared.running,
+        guard UIApplication.shared.applicationState == .active, !TitleLaunch.shared.running,
               !AppRestart.shared.restarting else { return }
         watchTouches()
-        if DownloadMode.shouldDim(idleFor: Date().timeIntervalSince(lastInput), downloading: installs?.isBusy == true,
-                                  enabled: DownloadPreferences.current.dim) {
-            dim()
+        let fullScreen = Self.hasFullScreenWindow
+        if !fullScreen {
+            input()
+            if automatic { wake() }
         }
-    }
-
-    private func dim() {
         guard !dimmed else { return }
-        dimmed = true
-        if let screen = Self.screen {
-            saved = screen.brightness
-            screen.brightness = CGFloat(DownloadMode.dimmed(from: Double(screen.brightness)))
+        if DownloadMode.shouldDim(idleFor: Date().timeIntervalSince(lastInput), downloading: installs?.isBusy == true,
+                                  enabled: DownloadPreferences.current.dim, fullScreen: fullScreen) {
+            dim(automatically: true)
         }
-        LibraryModel.log("download mode: dimmed")
     }
 
-    private static var screen: UIScreen? {
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.screen
+    private static var hasFullScreenWindow: Bool {
+        guard let scene = Panel.scene, scene.activationState == .foregroundActive,
+              let window = scene.windows.first(where: { $0.isKeyWindow }) else { return false }
+        return DownloadMode.coversDisplay(window: window.bounds.size, display: scene.screen.bounds.size)
+    }
+
+    private func dim(automatically: Bool) {
+        guard !dimmed else { return }
+        automatic = automatically
+        dimmed = true
+        LibraryModel.log("download mode: dimmed")
     }
 
     /// Every touch anywhere counts as input (InputWatch), without taking it from the view under it.
@@ -416,7 +419,8 @@ struct DownloadModeView: View {
                             .font(PP.display(24, .semibold)).foregroundStyle(Color(hex: 0x8A94A3))
                     }
                 }
-                .frame(width: 300)
+                .frame(maxWidth: 300)
+                .opacity(0.7)
                 VStack {
                     Spacer()
                     Text("Press any button or tap to wake").font(.system(size: 13)).foregroundStyle(PP.accent.opacity(0.8))
