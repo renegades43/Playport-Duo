@@ -463,7 +463,7 @@ struct InGameMenuView: View {
 
     private var menuBody: some View {
         let lead = safe.side(44, safe.insets.leading), trail = safe.side(44, safe.insets.trailing)
-        ZStack(alignment: .topLeading) {
+        return ZStack(alignment: .topLeading) {
             Color(red: 5 / 255, green: 7 / 255, blue: 10 / 255).opacity(0.6)
                 .contentShape(Rectangle())
                 .onTapGesture {}   // the game behind takes no touches
