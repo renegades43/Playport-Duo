@@ -366,15 +366,18 @@ private struct GameDetailPage: View {
                     .padding(.horizontal, 8).padding(.top, 44).padding(.bottom, 24)
                 }
             } else {
-                HStack(alignment: .top, spacing: narrow ? 16 : 24) {
-                    pageActions(t, g, under: under)
-                    Spacer(minLength: 0)
-                    facts(t, g)
-                        .frame(width: narrow ? 220 : 270)
-                        .padding(.top, 94)
-                        .opacity(under ? 0 : 1)
+                ScrollView {
+                    HStack(alignment: .top, spacing: narrow ? 16 : 24) {
+                        pageActions(t, g, under: under)
+                        Spacer(minLength: 0)
+                        facts(t, g)
+                            .frame(width: narrow ? 220 : 270)
+                            .padding(.top, narrow ? 38 : 70)
+                            .opacity(under ? 0 : 1)
+                    }
+                    .padding(.top, narrow ? 34 : 60).padding(.bottom, 64)
                 }
-                .padding(.top, 76)
+                .scrollClipDisabled()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -390,6 +393,9 @@ private struct GameDetailPage: View {
             Group {
                 if let line = subtitle(t, g) {
                     Text(line).font(.system(size: 13)).foregroundStyle(PP.soft)
+                }
+                if let key {
+                    CompatibilitySummary(verdict: CompatibilityGuide.check(key, name: name))
                 }
                 // One row of buttons that wraps rather than squeezing a label to a letter.
                 PageButtonRows {

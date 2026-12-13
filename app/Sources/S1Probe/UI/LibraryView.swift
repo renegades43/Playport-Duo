@@ -37,6 +37,7 @@ final class LibraryGrid: ObservableObject {
     static let shared = LibraryGrid()
 
     @Published var filter = LibraryFilter.all
+    @Published var compatibility = GameCompatibility.Filter.all
     @Published var installedOnly = false
     @Published var sort = LibrarySort.recent
     @Published var search = ""
@@ -68,13 +69,18 @@ final class LibraryGrid: ObservableObject {
         options += [PadOption(id: "sort:\(LibrarySort.recent.rawValue)", label: "Recent", detail: "Last played first", section: order),
                     PadOption(id: "sort:\(LibrarySort.name.rawValue)", label: "Name", detail: "A to Z", section: order),
                     PadOption(id: "sort:\(LibrarySort.size.rawValue)", label: "Size", detail: "Largest first", section: order)]
+        options += GameCompatibility.Filter.allCases.map {
+            PadOption(id: "compat:\($0.rawValue)", label: $0.rawValue, section: "Compatibility")
+        }
         var selected: Set<String> = ["filter:\(filter.rawValue)", "sort:\(sort.rawValue)"]
+        selected.insert("compat:\(compatibility.rawValue)")
         if installedOnly { selected.insert("installed") }
         PadModal.shared.picker(title: "Filter & sort", context: "Library", options: options, selected: selected) { [weak self] id in
             if id == "add" { GameImports.requests.send(); return }
             if id == "installed" { self?.installedOnly.toggle(); return }
             let parts = id.split(separator: ":", maxSplits: 1).map(String.init)
             guard parts.count == 2 else { return }
+            if parts[0] == "compat", let f = GameCompatibility.Filter(rawValue: parts[1]) { self?.compatibility = f }
             if parts[0] == "filter", let f = LibraryFilter(rawValue: parts[1]) { self?.filter = f }
             if parts[0] == "sort", let s = LibrarySort(rawValue: parts[1]) { self?.sort = s }
         }
@@ -103,6 +109,7 @@ final class LibraryGrid: ObservableObject {
     func show(_ filter: LibraryFilter, installedOnly: Bool = false) {
         self.filter = filter
         self.installedOnly = installedOnly
+        compatibility = .all
     }
 
     /// Whether the store is connected; one that is not is dimmed in the column (decision 0178).
@@ -218,7 +225,7 @@ private struct LibraryGridView: View {
     private static let inset: CGFloat = 8
 
     var body: some View {
-        let all = LibraryList.entries(titles: library.catalog.titles, owned: LibraryOwned.all(model.games, gog.games, epic.games, bnet.shown))
+        let all = compatibleEntries()
         let downloading = Set(installs.jobs.keys)
         let shown = LibraryList.shown(all, filter: grid.filter, installedOnly: grid.installedOnly, sort: grid.sort,
                                       search: grid.search, downloading: downloading)
@@ -254,6 +261,7 @@ private struct LibraryGridView: View {
         .onChange(of: grid.filter) { _, f in
             if focus.focused.map(StoreColumn.isItem) == true { focus.ring(StoreColumn.item(f)) } else { startRing() }
         }
+        .onChange(of: grid.compatibility) { _, _ in startRing() }
         .onChange(of: grid.installedOnly) { _, _ in startRing() }
         .onChange(of: grid.sort) { _, _ in startRing() }
         .onChange(of: grid.search) { _, _ in startRing() }
@@ -275,10 +283,17 @@ private struct LibraryGridView: View {
         PadFocus.shared.reset(start: entry ?? StoreColumn.item(grid.filter))
     }
 
+    private func compatibleEntries() -> [LibraryEntry] {
+        let owned = LibraryOwned.all(model.games, gog.games, epic.games, bnet.shown)
+        let all = LibraryList.entries(titles: library.catalog.titles, owned: owned)
+        guard grid.compatibility != .all else { return all }
+        return all.filter { grid.compatibility.includes(CompatibilityGuide.check($0.key, name: $0.name)) }
+    }
+
     /// The first tile the grid shows now, else the empty page's first button, read afresh
     /// (an onChange's closure holds the old body's values).
     private func entryItem() -> String? {
-        let all = LibraryList.entries(titles: library.catalog.titles, owned: LibraryOwned.all(model.games, gog.games, epic.games, bnet.shown))
+        let all = compatibleEntries()
         let first = LibraryList.shown(all, filter: grid.filter, installedOnly: grid.installedOnly, sort: grid.sort, search: grid.search,
                                       downloading: Set(installs.jobs.keys)).first.map { "lib:\($0.id)" }
         return first ?? emptyItems.first
@@ -295,6 +310,18 @@ private struct LibraryGridView: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("library-store")
+            Button { grid.openFilterSort() } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "line.3.horizontal.decrease.circle")
+                    Text(grid.compatibility == .all ? "Filter" : grid.compatibility.rawValue)
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(grid.compatibility == .all ? PP.text : PP.accent)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(PP.surface, in: Capsule()).frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("library-compatibility")
             if grid.searching || !grid.search.isEmpty {
                 // What the keyboard typed; a tap brings the keyboard back.
                 Button { grid.openSearch() } label: {
@@ -484,6 +511,7 @@ private struct LibraryGridView: View {
     private var emptyTitle: String {
         if !grid.search.isEmpty { return "No games match “\(grid.search)”" }
         if needsStore { return "Sign in to \(grid.filter.label)" }
+        if grid.compatibility != .all { return "No games match the filters" }
         if grid.installedOnly {
             return grid.filter == .all ? "No games installed" : "No \(grid.filter.label) games installed"
         }
@@ -499,6 +527,7 @@ private struct LibraryGridView: View {
     private var emptyText: String {
         if !grid.search.isEmpty { return "Choose Clear search to start over." }
         if needsStore { return "Connect your \(grid.filter.label) account in Settings › Accounts to see your games here." }
+        if grid.compatibility != .all { return "Choose Filter, then All ratings to see the other games." }
         if grid.installedOnly {
             return "Install one from a store, or add one from Files: its folder or a .zip of it. Installed only is in Filter & sort (⧉)."
         }
@@ -660,8 +689,13 @@ private struct LibraryTile: View {
                 }
             }
             .frame(width: width, height: artHeight)
-            .overlay(alignment: .topTrailing) {
-                if showSource { GameSourceBadge(source: entry.source).padding(6) }
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: 2) {
+                    CompatibilityBadge(verdict: CompatibilityGuide.check(entry.key, name: entry.name))
+                    Spacer(minLength: 0)
+                    if showSource { GameSourceBadge(source: entry.source).lineLimit(1).minimumScaleFactor(0.7) }
+                }
+                .padding(5)
             }
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .padItem("lib:\(entry.id)", hint: "Open", cornerRadius: 10) { nav.openGame(.title(entry.id)) }

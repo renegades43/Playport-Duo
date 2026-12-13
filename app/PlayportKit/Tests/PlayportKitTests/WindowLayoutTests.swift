@@ -3,6 +3,15 @@ import XCTest
 import PlayportKit
 
 final class WindowLayoutTests: XCTestCase {
+    func testCoverTurnsWithThePhoneAndReflows() {
+        XCTAssertTrue(WindowLayout.allowsRotation(model: "iPhone19,4", largePanel: false))
+        XCTAssertTrue(WindowLayout.allowsRotation(model: "iPhone19,4", largePanel: true))
+        XCTAssertFalse(WindowLayout.allowsRotation(model: "iPhone15,5", largePanel: false))
+        XCTAssertTrue(WindowLayout.allowsRotation(model: "unknown", largePanel: true))
+        XCTAssertTrue(WindowLayout(width: 426, height: 610, flexible: true).compact)
+        XCTAssertFalse(WindowLayout(width: 610, height: 426, flexible: true).compact)
+    }
+
     func testHalfDuoReflowsAtNativeSize() {
         let half = WindowLayout(width: 429, height: 635, flexible: true)
         XCTAssertTrue(half.compact)

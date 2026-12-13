@@ -52,7 +52,7 @@ final class EpicAccount: ObservableObject, DownloadDriver {
         session = EpicSession(store: MemorySecretStore(), log: SteamUILog.logger)
         #endif
         if let data = try? Data(contentsOf: Self.cache), let c = try? JSONDecoder.gogCache.decode(Cache.self, from: data) {
-            games = c.games
+            setGames(c.games)
             gamesFetchedAt = c.at
             // Only a manifest's anti-cheat refusal is kept: one an older build cached for a game it
             // could not sign in, or for Epic's JSON manifest form, no longer holds.
@@ -103,7 +103,7 @@ final class EpicAccount: ObservableObject, DownloadDriver {
         // No game keeps an ownership token of the account (decision 0059).
         await LibraryModel.shared.removeEpicOwnershipFiles("at sign-out").value
         state = .signedOut
-        games = []
+        setGames([])
         gamesFetchedAt = nil
         try? FileManager.default.removeItem(at: Self.cache)
         downloads?.holdAll(of: .epic, .stopped("Paused: signed out of Epic Games."))
@@ -116,7 +116,7 @@ final class EpicAccount: ObservableObject, DownloadDriver {
         defer { loading = false }
         do {
             let list = try await EpicLibrary.owned(session)
-            games = list
+            setGames(list)
             gamesFetchedAt = Date()
             error = nil
             saveCache()
@@ -129,7 +129,15 @@ final class EpicAccount: ObservableObject, DownloadDriver {
         }
     }
 
-    func game(_ app: String) -> EpicGame? { games.first { $0.id == app } }
+    // The compatibility filter checks every Epic entry in one pass.
+    private var gamesByID: [String: EpicGame] = [:]
+
+    private func setGames(_ list: [EpicGame]) {
+        gamesByID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        games = list
+    }
+
+    func game(_ app: String) -> EpicGame? { gamesByID[app] }
 
     /// Why the game is not installed by Playport, or nil.
     func refusal(_ app: String) -> String? { game(app)?.refusal ?? refused[app] }

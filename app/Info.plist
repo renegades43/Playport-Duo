@@ -26,9 +26,7 @@
 	<string>Playport Duo</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
-	<!-- The app delegate narrows these (PlayportApp.swift's AppDelegate): landscape, except on a
-	     foldable's inner panel, which turns with the phone. Portrait is here so that an iPhone Duo
-	     opened and held upright starts upright: iOS starts an app only in an orientation listed here. -->
+	<!-- Allow upright launch on either Duo panel. AppDelegate narrows this on other phones. -->
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationLandscapeLeft</string>

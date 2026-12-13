@@ -50,13 +50,17 @@ enum Panel {
         return min(screen.bounds.width, screen.bounds.height) >= 600
     }
 
+    /// The cover is phone-sized even when starting up folded, before a scene exists.
+    static func rotatesFreely(_ screen: UIScreen?) -> Bool {
+        WindowLayout.allowsRotation(model: model, largePanel: isLarge(screen))
+    }
+
     /// A foldable (an iPhone Duo): the model is one, or the app is on a large panel now.
     /// The cover panel alone is an ordinary iPhone's size, so the model decides while folded.
     static var isFoldable: Bool {
-        foldableModels.contains(model)
+        rotatesFreely(nil)
             || UIApplication.shared.connectedScenes.contains { isLarge(($0 as? UIWindowScene)?.screen) }
     }
-    private static let foldableModels: Set<String> = ["iPhone19,4"]
 
     /// The device's model identifier (`iPhone19,4`); the simulated device's in the simulator.
     static var model: String {

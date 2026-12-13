@@ -12,6 +12,10 @@ public struct WindowLayout: Sendable {
         scale = width > 0 && height > 0 ? min(1, width / minimum, height / 320) : 1
     }
 
+    public static func allowsRotation(model: String, largePanel: Bool) -> Bool {
+        model == "iPhone19,4" || largePanel
+    }
+
     public static func gameSize(_ size: CGSize, split: Bool) -> CGSize {
         CGSize(width: size.width, height: split ? (size.height * 0.5).rounded() : size.height)
     }

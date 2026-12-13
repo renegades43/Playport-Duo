@@ -171,25 +171,18 @@ struct RootView: View {
     }
 }
 
-/// The whole app is landscape, a title (TitleScreen.swift) and the gamepad UI
-/// alike (UI/AppShell.swift), whichever way the phone is held; except while a
-/// store's sign-in page is up (UI/GOGAccount.swift), when portrait is allowed
-/// too: a password manager's AutoFill sheet draws only grey in a landscape-only app.
-/// On a foldable's inner panel (Panel.isLarge: an iPhone Duo open) it turns with the
-/// phone: there iOS would show a landscape-only app in a letterboxed window.
+/// Both Duo panels turn with the phone. On other phones allow portrait during
+/// sign-in so the password manager can present its AutoFill sheet.
 final class AppDelegate: NSObject, UIApplicationDelegate {
     @MainActor static var allowsPortrait = false {
         didSet {
             guard allowsPortrait != oldValue else { return }
-            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-                for w in scene.windows { w.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations() }
-                if !allowsPortrait && !Panel.isLarge(scene.screen) { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape), errorHandler: ignore) }
-            }
+            panelChanged()
         }
     }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        MainActor.assumeIsolated { Self.allowsPortrait || Panel.isLarge(window?.windowScene?.screen) }
+        MainActor.assumeIsolated { Self.allowsPortrait || Panel.rotatesFreely(window?.windowScene?.screen) }
             ? .allButUpsideDown : .landscape
     }
 
@@ -202,7 +195,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     @MainActor static func panelChanged() {
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             for w in scene.windows { w.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations() }
-            if !allowsPortrait && !Panel.isLarge(scene.screen) {
+            if !allowsPortrait && !Panel.rotatesFreely(scene.screen) {
                 scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape), errorHandler: ignore)
             }
         }

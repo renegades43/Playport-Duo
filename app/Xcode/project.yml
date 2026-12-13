@@ -82,6 +82,8 @@ targets:
         buildPhase: resources
       - path: ../Sources/S1Probe/Runtime/artifacts.tsv
         buildPhase: resources
+      - path: ../../site/compatibility/games.json
+        buildPhase: resources
       - path: ../PlayportKit/Titles
         type: folder
         buildPhase: resources
