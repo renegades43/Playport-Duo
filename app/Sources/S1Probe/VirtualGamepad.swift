@@ -46,6 +46,7 @@ final class VirtualGamepad: ObservableObject {
 
     /// Before the launch: whether this game gets the pad, and in which layout.
     func prepare(_ on: Bool, layout: String? = nil, titleID: String? = nil) {
+        if !on { yieldToController() }
         enabled = on
         layoutID = layout
         self.titleID = titleID
@@ -67,12 +68,20 @@ final class VirtualGamepad: ObservableObject {
     func connect() {
         guard enabled, slot == nil else { return }
         guard let s = HostIO.shared.connectSlot(ObjectIdentifier(VirtualGamepad.self)) else {
-            HostIO.log("virtual gamepad: no free XInput slot")
+            HostIO.log("virtual gamepad: waiting for player one")
             return
         }
         slot = s
         HostIO.publish(PadValues(), slot: s)
         HostIO.log("virtual gamepad: XInput slot \(s), layout \"\(layout.name)\"")
+    }
+
+    func yieldToController() {
+        guard slot != nil else { return }
+        slot = nil
+        last = PadInput()
+        HostIO.shared.menuInput(last)
+        HostIO.shared.releaseVirtualSlot(ObjectIdentifier(VirtualGamepad.self))
     }
 
     /// The pad's controls now.
@@ -89,13 +98,14 @@ final class VirtualGamepad: ObservableObject {
 /// the whole screen the game's otherwise.
 struct GameArea: View {
     @ObservedObject private var pad = VirtualGamepad.shared
+    @ObservedObject private var router = PadRouter.shared
     @ObservedObject private var layouts = PadLayoutStore.shared
 
     var body: some View {
         GeometryReader { g in
-            let split = pad.enabled && g.size.height > g.size.width
+            let split = WindowLayout.splitPad(enabled: pad.enabled, connected: router.controller != nil, size: g.size)
             VStack(spacing: 0) {
-                GameSurface().frame(height: split ? (g.size.height * 0.5).rounded() : g.size.height)
+                GameSurface().frame(height: WindowLayout.gameSize(g.size, split: split).height)
                 if split {
                     VirtualPadControls(layout: layouts.all.layout(pad.layoutID))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -207,9 +217,18 @@ final class VirtualPadView: UIView {
 
     private func shows(_ c: DuoPadControl) -> Bool { editing || !layout[c].hidden }
 
+    private var previousSize = CGSize.zero
+
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width > 0, bounds.height > 0 else { return }
+        if previousSize != bounds.size {
+            if !editing && previousSize != .zero {
+                reset()
+                VirtualGamepad.shared.send(PadInput())
+            }
+            previousSize = bounds.size
+        }
         unit = min(bounds.width / 670, bounds.height / 470)
         frames = Dictionary(uniqueKeysWithValues: DuoPadControl.allCases.map { ($0, frame($0)) })
         left.center = center(.leftStick); left.radius = 78 * scale(.leftStick)

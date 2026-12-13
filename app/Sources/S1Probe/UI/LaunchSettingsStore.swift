@@ -72,8 +72,8 @@ final class LaunchSettingsStore: ObservableObject {
 @MainActor
 enum LaunchSettingsText {
     /// The resolutions this panel can show in a shape, largest first.
-    static func screens(_ aspect: ScreenAspect = .phone) -> [String] {
-        LaunchSettings.screenPresets.filter { size($0, aspect) != nil }
+    static func screens(_ aspect: ScreenAspect = .phone, virtualPad: Bool = false) -> [String] {
+        LaunchSettings.screenPresets.filter { size($0, aspect, virtualPad: virtualPad) != nil }
     }
 
     /// An aspect ratio as the pickers name it.
@@ -82,9 +82,9 @@ enum LaunchSettingsText {
     /// An aspect ratio's line in a picker.
     static func aspectDetail(_ a: ScreenAspect) -> String {
         switch a {
-        case .phone: "The whole screen"
-        case .wide16x9: "Side bars; for a game that shows black on a wide screen"
-        case .wide16x10, .standard4x3: "Side bars"
+        case .phone: "Match the game area at launch"
+        case .wide16x9: "Widescreen, fitted without stretching"
+        case .wide16x10, .standard4x3: "Fitted without stretching"
         }
     }
 
@@ -104,7 +104,7 @@ enum LaunchSettingsText {
     static func frameLimit(_ fps: Int) -> String { fps > 0 ? "\(fps) fps" : "Off" }
 
     /// The size the guest gets on this phone for a screen spec (`1600×900`).
-    static func pixels(_ spec: String, _ aspect: ScreenAspect = .phone) -> String? { size(spec, aspect).map { "\($0.0)×\($0.1)" } }
+    static func pixels(_ spec: String, _ aspect: ScreenAspect = .phone, virtualPad: Bool = false) -> String? { size(spec, aspect, virtualPad: virtualPad).map { "\($0.0)×\($0.1)" } }
 
     /// A picker's note: when a change applies.
     static let nextStart = "Takes effect the next time the game starts."
@@ -171,8 +171,8 @@ enum LaunchSettingsText {
         + "and can differ from Windows where a game relies on the extra digits. Default is the game's profile. "
         + "Changes apply from the game's next launch."
 
-    private static func size(_ spec: String, _ aspect: ScreenAspect = .phone) -> (Int, Int)? {
-        let px = Panel.pixels
+    private static func size(_ spec: String, _ aspect: ScreenAspect = .phone, virtualPad: Bool = false) -> (Int, Int)? {
+        let px = Panel.gamePixels(virtualPad: virtualPad)
         return Display.guestSize(panelLong: Int(px.width), panelShort: Int(px.height), spec: aspect.spec(level: spec))
     }
 }

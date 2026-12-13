@@ -11,6 +11,7 @@ import SteamClientKit
 import SwiftUI
 
 struct HomeView: View {
+    @Environment(\.compactWindow) private var compactWindow
     @ObservedObject var installs: Downloads
     @EnvironmentObject private var model: SteamAccountModel
     @ObservedObject private var library = LibraryModel.shared
@@ -37,6 +38,23 @@ struct HomeView: View {
     }
 
     var body: some View {
+        if compactWindow {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    hero.frame(height: 180)
+                    downloadCard.frame(height: 84)
+                    nextCard.frame(height: 84)
+                    Text("Recent").font(PP.display(19, .semibold)).foregroundStyle(PP.text)
+                    recentRow.frame(height: 108)
+                }
+                .padding(.vertical, 12).padding(.horizontal, 6)
+            }
+        } else {
+            wideHome
+        }
+    }
+
+    private var wideHome: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
                 hero
@@ -169,7 +187,7 @@ struct HomeView: View {
     }
 
     /// Five tiles across (Main.dc.html), the ring's room at each end included.
-    private static func tileWidth(_ row: CGFloat) -> CGFloat { max(100, (row - 12 - 4 * 12) / 5) }
+    private static func tileWidth(_ row: CGFloat) -> CGFloat { max(144, (row - 12 - 4 * 12) / 5) }
 
     private var recentRow: some View {
         ScrollViewReader { proxy in

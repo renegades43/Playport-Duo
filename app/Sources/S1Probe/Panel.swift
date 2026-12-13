@@ -8,6 +8,7 @@
 
 #if canImport(UIKit)
 import UIKit
+import PlayportKit
 
 @MainActor
 enum Panel {
@@ -25,6 +26,18 @@ enum Panel {
         let scale = scene.screen.nativeScale
         guard size.width > 0, size.height > 0 else { return scene.screen.nativeBounds.size }
         return CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+    }
+
+    /// Match GameArea's split and its rounding in points before converting to pixels.
+    static func gamePixels(virtualPad: Bool) -> CGSize {
+        guard let scene else { return pixels }
+        let size = scene.coordinateSpace.bounds.size
+        let split = WindowLayout.splitPad(enabled: virtualPad && isFoldable,
+                                          connected: PadRouter.shared.controller != nil, size: size)
+        guard split else { return pixels }
+        let area = WindowLayout.gameSize(size, split: true)
+        let scale = scene.screen.nativeScale
+        return CGSize(width: (area.width * scale).rounded(), height: (area.height * scale).rounded())
     }
 
     /// Whether `screen` is a large panel, a foldable's inner one (an iPhone Duo's is

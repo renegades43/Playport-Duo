@@ -80,14 +80,15 @@ jobs:
         run: |
           base=9346a10aca889acc9b4e92e8fa649d72314563ad
           if git merge-base --is-ancestor "$base" HEAD &&
-            git diff --quiet "$base" HEAD -- . ':(exclude)app/Sources/S1Probe/UI/**/*.swift' ':(exclude)app/Sources/S1Probe/UI/*.swift' ':(exclude)app/Sources/S1Probe/PlayportApp.swift' ':(exclude)app/PlayportKit/**/*.swift' ':(exclude).github/workflows/duo.yml' ':(exclude)tools/tests/test_release_ci.py' &&
+            git diff --quiet "$base" HEAD -- . ':(exclude)app/Sources/S1Probe/UI/**/*.swift' ':(exclude)app/Sources/S1Probe/UI/*.swift' ':(exclude)app/Sources/S1Probe/PlayportApp.swift' ':(exclude)app/Sources/S1Probe/VirtualGamepad.swift' ':(exclude)app/Sources/S1Probe/HostIO.swift' ':(exclude)app/Info.plist' ':(exclude)app/Sources/S1Probe/Panel.swift' ':(exclude)app/Sources/S1Probe/TitleScreen.swift' ':(exclude)app/HostIOKit/**/*.swift' ':(exclude)app/PlayportKit/**/*.swift' ':(exclude).github/workflows/duo.yml' ':(exclude)tools/tests/test_release_ci.py' &&
             [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16610193304" --jq 'select(.expired == false) | .workflow_run.head_sha' 2>/dev/null)" == "$base" ]]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Run Swift controls and menu tests
         run: |
           source build/duo/xcode.sh
-          swift test --package-path app/PlayportKit --filter 'QuickMenuTests|SettingsModelTests|PadLayoutTests|SetupChecklistTests|PadKeyboardTests|ControlsSettingsTests'
+          swift test --package-path app/PlayportKit --filter 'QuickMenuTests|SettingsModelTests|PadLayoutTests|SetupChecklistTests|PadKeyboardTests|ControlsSettingsTests|WindowLayoutTests'
+          swift test --package-path app/HostIOKit --filter 'PadTests|InputMixerTests|GuestPadGateTests|DisplayTests|LifecycleTests|TouchPointerTests|PointerTests|DuoViewportTests'
   ipa:
     needs: [sdk, runtime, tests]
     if: ${{ !cancelled() && needs.tests.result == 'success' && (needs.tests.outputs.reuse == 'true' || (needs.sdk.result == 'success' && needs.runtime.result == 'success')) }}

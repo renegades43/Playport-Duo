@@ -357,37 +357,53 @@ private struct GameDetailPage: View {
             Color.clear
                 .preference(key: PageArtKey.self, value: pageArt(t, g))
 
-            HStack(alignment: .top, spacing: narrow ? 16 : 24) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(name).font(PP.display(48)).foregroundStyle(PP.text)
-                        .lineLimit(1).minimumScaleFactor(0.5)
-                    Group {
-                        if let line = subtitle(t, g) {
-                            Text(line).font(.system(size: 13)).foregroundStyle(PP.soft)
-                        }
-                        // One row of buttons that wraps rather than squeezing a label to a letter.
-                        PageButtonRows {
-                            if let t { installedButtons(t, g) } else if let g { installButtons(g) } else if let gg = gogGame { gogInstallButtons(gg) } else if let eg = epicGame { epicInstallButtons(eg) } else if let p = bnetProduct { bnetInstallButtons(p) } else if xboxTitle != nil { xboxInstallButtons }
-                        }
-                        .padding(.top, 14)
-                        notes(t, g)
-                            .font(.system(size: 13)).foregroundStyle(PP.muted)
-                            .lineSpacing(2)
-                            .padding(.top, 12)
+            if compactWindow {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 24) {
+                        pageActions(t, g, under: under)
+                        facts(t, g)
                     }
-                    .opacity(under ? 0 : 1)
+                    .padding(.horizontal, 8).padding(.top, 44).padding(.bottom, 24)
                 }
-                .frame(maxWidth: 500, alignment: .leading)
-                Spacer(minLength: 0)
-                facts(t, g)
-                    .frame(width: narrow ? 220 : 270)
-                    .padding(.top, 94)
-                    .opacity(under ? 0 : 1)
+            } else {
+                HStack(alignment: .top, spacing: narrow ? 16 : 24) {
+                    pageActions(t, g, under: under)
+                    Spacer(minLength: 0)
+                    facts(t, g)
+                        .frame(width: narrow ? 220 : 270)
+                        .padding(.top, 94)
+                        .opacity(under ? 0 : 1)
+                }
+                .padding(.top, 76)
             }
-            .padding(.top, 76)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
+    }
+
+    @Environment(\.compactWindow) private var compactWindow
+
+    private func pageActions(_ t: InstalledTitle?, _ g: SteamGame?, under: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(name).font(PP.display(compactWindow ? 36 : 48)).foregroundStyle(PP.text)
+                .lineLimit(compactWindow ? 2 : 1).minimumScaleFactor(0.5)
+            Group {
+                if let line = subtitle(t, g) {
+                    Text(line).font(.system(size: 13)).foregroundStyle(PP.soft)
+                }
+                // One row of buttons that wraps rather than squeezing a label to a letter.
+                PageButtonRows {
+                    if let t { installedButtons(t, g) } else if let g { installButtons(g) } else if let gg = gogGame { gogInstallButtons(gg) } else if let eg = epicGame { epicInstallButtons(eg) } else if let p = bnetProduct { bnetInstallButtons(p) } else if xboxTitle != nil { xboxInstallButtons }
+                }
+                .padding(.top, 14)
+                notes(t, g)
+                    .font(.system(size: 13)).foregroundStyle(PP.muted)
+                    .lineSpacing(2)
+                    .padding(.top, 12)
+            }
+            .opacity(under ? 0 : 1)
+        }
+        .frame(maxWidth: 500, alignment: .leading)
     }
 
     private func subtitle(_ t: InstalledTitle?, _ g: SteamGame?) -> String? {
@@ -1001,6 +1017,24 @@ private struct GameDetailPage: View {
 
     private var context: String { name }
 
+    private func performanceRow(_ settings: Binding<LaunchSettings>) -> some View {
+        PadRow(id: "opt:performance", title: "Performance presets", subtitle: "Change resolution and frame limit together",
+               accessory: .chevron, style: .plain) {
+            PadModal.shared.picker(
+                title: "Performance presets", context: context,
+                note: "Replaces this game's resolution and frame limit on next launch. Lower resolution may help GPU-heavy games.",
+                options: [PadOption(id: "light", label: "Lower load", detail: "540p · 30 FPS"),
+                          PadOption(id: "smooth", label: "Favor motion", detail: "540p · 60 FPS"),
+                          PadOption(id: "balanced", label: "Balanced", detail: "720p · 60 FPS"),
+                          PadOption(id: "inherit", label: "Use defaults", detail: "Restore inherited resolution and frame limit")],
+                selected: Optional<String>.none) { choice in
+                    var value = settings.wrappedValue
+                    value.applyPerformancePreset(choice)
+                    settings.wrappedValue = value
+                }
+        }
+    }
+
     // Graphics: aspect ratio, resolution, frame rate limit, Direct3D, launch arguments,
     // and on a foldable the virtual gamepad.
     @ViewBuilder
@@ -1034,6 +1068,9 @@ private struct GameDetailPage: View {
                    subtitle: compat.reason + " Your own choice on a row below wins; Y on that row comes back to this.",
                    subtitleLines: nil, style: .plain, hint: "Info") {}
         }
+        if Panel.isFoldable {
+            performanceRow(settings)
+        }
         PadRow(id: "opt:aspect", title: "Aspect ratio", value: aspect.text, accessory: .chevron, changed: aspect.changed,
                style: .plain, reset: aspect.changed ? { settings.wrappedValue.aspect = nil } : nil) {
             PadModal.shared.picker(
@@ -1047,7 +1084,7 @@ private struct GameDetailPage: View {
         }
         PadRow(id: "opt:screen", title: "Resolution", value: screen.text, accessory: .chevron, changed: screen.changed,
                style: .plain, reset: screen.changed ? { settings.wrappedValue.screen = nil } : nil) {
-            let resolutions = LaunchSettingsText.screens(shape)
+            let resolutions = LaunchSettingsText.screens(shape, virtualPad: own.virtualPad == true)
             let native = resolutions.first == "native"
             PadModal.shared.picker(
                 title: "Resolution", context: "\(context) · Graphics", note: LaunchSettingsText.nextStart,
@@ -1055,7 +1092,7 @@ private struct GameDetailPage: View {
                     + resolutions.map { spec in
                         PadOption(id: spec, label: screenName(spec),
                                   detail: spec == "native" && native ? "Sharpest, most power"
-                                      : spec == LaunchSettings.defaultScreen ? "Longest battery" : LaunchSettingsText.pixels(spec, shape))
+                                      : spec == LaunchSettings.defaultScreen ? "Longest battery" : LaunchSettingsText.pixels(spec, shape, virtualPad: own.virtualPad == true))
                     },
                 selected: own.screen ?? "") { settings.wrappedValue.screen = $0.isEmpty ? nil : $0 }
         }

@@ -183,7 +183,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             guard allowsPortrait != oldValue else { return }
             for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
                 for w in scene.windows { w.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations() }
-                if !allowsPortrait { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape), errorHandler: ignore) }
+                if !allowsPortrait && !Panel.isLarge(scene.screen) { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape), errorHandler: ignore) }
             }
         }
     }

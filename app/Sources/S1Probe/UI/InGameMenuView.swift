@@ -453,6 +453,15 @@ struct InGameMenuView: View {
     @ObservedObject private var pad = VirtualGamepad.shared
 
     var body: some View {
+        GeometryReader { proxy in
+            let scale = min(1, max(1, proxy.size.width) / 760, max(1, proxy.size.height) / 390)
+            menuBody
+                .frame(width: proxy.size.width / scale, height: proxy.size.height / scale)
+                .scaleEffect(scale, anchor: .topLeading)
+        }.ignoresSafeArea()
+    }
+
+    private var menuBody: some View {
         let lead = safe.side(44, safe.insets.leading), trail = safe.side(44, safe.insets.trailing)
         ZStack(alignment: .topLeading) {
             Color(red: 5 / 255, green: 7 / 255, blue: 10 / 255).opacity(0.6)

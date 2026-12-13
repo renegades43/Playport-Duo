@@ -354,6 +354,7 @@ private extension View {
 }
 
 private struct TopBar: View {
+    @Environment(\.compactWindow) private var compactWindow
     @ObservedObject var installs: Downloads
     @ObservedObject private var nav = AppNavigation.shared
     @ObservedObject private var router = PadRouter.shared
@@ -375,7 +376,7 @@ private struct TopBar: View {
                                 .background(PP.accent, in: RoundedRectangle(cornerRadius: 8))
                         }
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 5)
+                    .padding(.horizontal, compactWindow ? 7 : 12).padding(.vertical, 5)
                     .background(nav.page == p ? PP.text : .clear, in: RoundedRectangle(cornerRadius: 8))
                     .topBarTarget()
                 }

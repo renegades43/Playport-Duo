@@ -208,7 +208,8 @@ private struct LibraryGridView: View {
     @State private var maxOffset = CGFloat.zero
     @State private var position = ScrollPosition(edge: .top)
 
-    private static let columns = 4
+    @Environment(\.compactWindow) private var compactWindow
+    private var columns: Int { compactWindow ? 2 : 4 }
     private static let spacing = CGSize(width: 14, height: 16)
     private static let artHeight: CGFloat = 78
     private static let metaHeight: CGFloat = 16
@@ -226,8 +227,11 @@ private struct LibraryGridView: View {
             StoreColumn()
                 .padding(.top, 6).padding(.bottom, 8).padding(.leading, 6)
             VStack(alignment: .leading, spacing: 0) {
-                heading(count: count)
-                    .padding(.top, 6).padding(.bottom, 8)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    heading(count: count).frame(minHeight: 44)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 6)
                 if shown.isEmpty {
                     empty
                 } else {
@@ -351,14 +355,14 @@ private struct LibraryGridView: View {
 
     private func tiles(_ shown: [LibraryEntry], duplicateIDs: Set<String>, addTile: Bool) -> some View {
         GeometryReader { outer in
-            let width = outer.size.width - 2 * Self.inset
-            let tile = CGSize(width: (width - CGFloat(Self.columns - 1) * Self.spacing.width) / CGFloat(Self.columns),
+            let width = max(80, outer.size.width - 2 * Self.inset)
+            let tile = CGSize(width: (width - CGFloat(columns - 1) * Self.spacing.width) / CGFloat(columns),
                               height: Self.artHeight)
             let pitch = CGSize(width: Self.spacing.width, height: Self.spacing.height + Self.metaGap + Self.metaHeight)
             let games = Dictionary(model.games.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             ScrollView(.vertical, showsIndicators: false) {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(tile.width), spacing: Self.spacing.width, alignment: .top),
-                                             count: Self.columns),
+                                             count: columns),
                               alignment: .leading, spacing: Self.spacing.height) {
                         ForEach(shown) { entry in
                             LibraryTile(entry: entry, game: entry.appID.flatMap { games[$0] }, installs: installs,
@@ -419,7 +423,7 @@ private struct LibraryGridView: View {
     private func offscreenFrames(_ ids: [String], tile: CGSize, pitch: CGSize) -> [String: CGRect] {
         guard viewport.width > 0 else { return [:] }
         let origin = CGPoint(x: viewport.minX + Self.inset, y: viewport.minY + Self.inset - offset)
-        let frames = LibraryList.tileFrames(count: ids.count, columns: Self.columns, tile: tile, spacing: pitch, origin: origin)
+        let frames = LibraryList.tileFrames(count: ids.count, columns: columns, tile: tile, spacing: pitch, origin: origin)
         var out: [String: CGRect] = [:]
         for (id, frame) in zip(ids, frames) where frame.maxY <= viewport.minY || frame.minY >= viewport.maxY {
             out[id] = frame

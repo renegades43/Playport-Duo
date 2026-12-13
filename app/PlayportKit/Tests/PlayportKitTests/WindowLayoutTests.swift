@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import XCTest
+import PlayportKit
+
+final class WindowLayoutTests: XCTestCase {
+    func testHalfDuoReflowsAtNativeSize() {
+        let half = WindowLayout(width: 429, height: 635, flexible: true)
+        XCTAssertTrue(half.compact)
+        XCTAssertEqual(half.scale, 1)
+        XCTAssertFalse(WindowLayout(width: 911, height: 635, flexible: true).compact)
+    }
+
+    func testFixedPanelsFitPortraitAndShortWindows() {
+        for (w, h) in [(429.0, 635.0), (280, 500), (710, 240), (920, 640)] {
+            let fit = WindowLayout(width: w, height: h, flexible: false)
+            XCTAssertFalse(fit.compact)
+            XCTAssertLessThanOrEqual(fit.scale * 640, w + 0.01)
+            XCTAssertLessThanOrEqual(fit.scale * 320, h + 0.01)
+        }
+    }
+
+    func testControllerTakesOverTheSplit() {
+        let tall = CGSize(width: 469, height: 669)
+        XCTAssertEqual(WindowLayout.gameSize(tall, split: true), CGSize(width: 469, height: 335))
+        XCTAssertEqual(WindowLayout.gameSize(tall, split: false), tall)
+        XCTAssertTrue(WindowLayout.splitPad(enabled: true, connected: false, size: tall))
+        XCTAssertFalse(WindowLayout.splitPad(enabled: true, connected: true, size: tall))
+        XCTAssertFalse(WindowLayout.splitPad(enabled: false, connected: false, size: tall))
+        XCTAssertFalse(WindowLayout.splitPad(enabled: true, connected: false, size: CGSize(width: 320, height: 650)))
+        XCTAssertFalse(WindowLayout.splitPad(enabled: true, connected: false, size: CGSize(width: 951, height: 669)))
+    }
+
+    func testPerformanceChangesStayLocal() {
+        var settings = LaunchSettings()
+        settings.virtualPad = true
+        let original = settings
+        settings.applyPerformancePreset("light")
+        XCTAssertEqual(settings.screen, "540")
+        XCTAssertEqual(settings.frameLimit, 30)
+        settings.applyPerformancePreset("smooth")
+        XCTAssertEqual(settings.frameLimit, 60)
+        settings.applyPerformancePreset("balanced")
+        XCTAssertEqual(settings.screen, "720")
+        settings.applyPerformancePreset("inherit")
+        XCTAssertEqual(settings, original)
+    }
+}

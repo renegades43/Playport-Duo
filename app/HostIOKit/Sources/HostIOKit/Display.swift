@@ -43,6 +43,17 @@ public enum Display {
         }
     }
 
+    /// A saved resolution may exceed a smaller window after resizing.
+    /// Fit it at native size in the same aspect instead of falling back to 4:3.
+    public static func launchSize(panelLong w: Int, panelShort h: Int, spec: String?) -> (Int, Int)? {
+        if let exact = guestSize(panelLong: w, panelShort: h, spec: spec) { return exact }
+        guard let spec else { return nil }
+        let parts = spec.split(separator: "@", omittingEmptySubsequences: false)
+        guard (1...2).contains(parts.count), let rows = Int(parts.last ?? ""), rows >= 200 else { return nil }
+        let fallback = parts.count == 2 ? String(parts[0]) + "@native" : "native"
+        return guestSize(panelLong: w, panelShort: h, spec: fallback)
+    }
+
     /// The rectangle a picture of content size fills inside a view of
     /// width × height when fitted without stretching and centred
     /// (CAMetalLayer contentsGravity resizeAspect): x, y, width, height.

@@ -349,6 +349,9 @@ public struct TouchControls: Sendable {
             lastTap[id] = nil
         case .pointer(let view):
             guard !fingers.values.contains(where: \.points) else { break }
+            // A new absolute click in a letterbox bar must not hit an edge button.
+            // Relative trackpad gestures and drags already in progress still work.
+            guard trackpad || view.contains(p) else { return false }
             f.points = true
             if !trackpad {
                 place(p, in: view)

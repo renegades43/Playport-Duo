@@ -1,27 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The product UI on a panel narrower than it was drawn for. The gamepad UI
-// (docs/design/2026-09-28-gamepad-ui/) is laid out for a landscape iPhone with
-// about 750 points between its safe-area edges (a 6.3" Pro: 874 points less
-// 62 at each side). An iPhone Duo's cover panel (Panel.swift) has 678 points
-// with its camera's 84 at one side: four checklist cards, the library grid and
-// the footer's hints no longer fit, and the pages run off the trailing edge.
-//
-// PanelFit lays its content out on a canvas `width` points wide between the
-// safe-area edges, the panel's own height scaled to match, and draws it scaled
-// down to the panel: everything keeps its proportions and stays on screen. The
-// window's safe area is handed to the content in canvas points, so what ignores
-// it (backgrounds, the footer in the home indicator's inset) still reaches the
-// panel's edges. A panel at least that wide (the inner panel, any other
-// iPhone) gets the content at its own size. Either way a side without an inset
-// of its own gets one of `side` points, off the panel's rounded corners.
-
+// Let tall windows reflow. Fit fixed-width panels on either axis.
+import PlayportKit
 import SwiftUI
 
 struct PanelFit<Content: View>: View {
     /// The usable width the UI was laid out for, in points.
     static var width: CGFloat { 640 }
 
-    @ViewBuilder var content: Content
+    @ObservedObject private var nav = AppNavigation.shared
+    @ObservedObject private var router = PadRouter.shared
+    @ObservedObject private var modal = PadModal.shared
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+    let content: Content
+
+    private var flexible: Bool {
+        guard !nav.settings && nav.gamePanels.isEmpty && router.controller == nil else { return false }
+        if let sheet = modal.content {
+            switch sheet {
+            case .keyboard, .setupComplete: break
+            default: return false
+            }
+        }
+        return nav.setup || nav.signIn || nav.page == .home || nav.page == .library
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -32,15 +34,15 @@ struct PanelFit<Content: View>: View {
             // still keeps the page off the panel's rounded edge.
             let insets = EdgeInsets(top: system.top, leading: max(system.leading, Self.side),
                                     bottom: system.bottom, trailing: max(system.trailing, Self.side))
-            // Landscape, or portrait on a foldable's inner panel (AppDelegate); a phone is
-            // portrait only under a store's sign-in sheet, which covers the shell.
-            let fits = full.width > full.height || min(full.width, full.height) >= 600
-            let scale = fits ? Self.scale(usable: full.width - insets.leading - insets.trailing) : 1
+            let layout = WindowLayout(width: full.width - insets.leading - insets.trailing,
+                                      height: full.height - insets.top - insets.bottom, flexible: flexible)
+            let scale = layout.scale
             content
                 .safeAreaPadding(EdgeInsets(top: insets.top / scale, leading: insets.leading / scale,
                                             bottom: insets.bottom / scale, trailing: insets.trailing / scale))
                 .frame(width: full.width / scale, height: full.height / scale)
                 .environment(\.panelSide, Self.side / scale)
+                .environment(\.compactWindow, layout.compact)
                 .scaleEffect(scale)
                 .frame(width: full.width, height: full.height)
                 .ignoresSafeArea()
@@ -56,12 +58,6 @@ struct PanelFit<Content: View>: View {
 
     /// The least inset at each side, in points.
     static var side: CGFloat { 20 }
-
-    /// 1 when `usable` points are enough, else the factor that fits `width` into them.
-    static func scale(usable: CGFloat) -> CGFloat {
-        guard usable > 0 else { return 1 }
-        return min(1, usable / width)
-    }
 
     private static func log(full: CGSize, insets: EdgeInsets, scale: CGFloat) {
         WineHostRuntime.appendLog("ui: panel \(Int(full.width))x\(Int(full.height)) pt, safe area "
@@ -88,7 +84,16 @@ private struct PanelShape: Equatable {
     }
 }
 
+private struct CompactWindowKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
+    var compactWindow: Bool {
+        get { self[CompactWindowKey.self] }
+        set { self[CompactWindowKey.self] = newValue }
+    }
+
     var panelSide: CGFloat {
         get { self[PanelSideKey.self] }
         set { self[PanelSideKey.self] = newValue }

@@ -308,6 +308,7 @@ final class OnScreenControls: ObservableObject {
     }
 
     func moved(_ touch: Int, at p: CGPoint) {
+        if let view { controls.setPicture(TouchRect(cg: view.picture)) }
         controls.moved(touch, at: TouchPoint(x: Double(p.x), y: Double(p.y)), time: CACurrentMediaTime())
         publish()
     }
@@ -719,7 +720,10 @@ extension UIView {
     }
 
     /// Where the game's picture is (GameSurfaceView.picture): this view fills the game view.
-    var gamePicture: CGRect { (superview as? GameSurfaceView)?.picture ?? bounds }
+    var gamePicture: CGRect {
+        guard let surface = superview as? GameSurfaceView else { return bounds }
+        return convert(surface.picture, from: surface)
+    }
 }
 
 private extension CGRect {

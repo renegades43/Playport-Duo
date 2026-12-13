@@ -254,13 +254,34 @@ final class HostIO {
     #endif
     /// A pad slot for something other than a GameController pad (VirtualGamepad.swift,
     /// Dev/VirtualPad.swift).
-    func connectSlot(_ id: ObjectIdentifier) -> Int? { slots.connect(id) }
+    func connectSlot(_ id: ObjectIdentifier) -> Int? {
+        guard extended.isEmpty else { return nil }
+        return slots.connect(id)
+    }
+
+    func releaseVirtualSlot(_ id: ObjectIdentifier) {
+        guard let slot = slots.disconnect(id) else { return }
+        Self.publish(PadValues(), slot: slot)
+    }
 
     // MARK: lifecycle
 
     private func handle(_ event: LifecycleEvent) {
         let actions = lifecycle.handle(event)
-        if event == .resignActive { motion.reset() }
+        if event == .resignActive {
+            motion.reset()
+            VirtualGamepad.shared.send(PadInput())
+            if PadRouter.shared.handedOff {
+                for c in GCController.controllers() {
+                    if let slot = slots.slot(of: ObjectIdentifier(c)) {
+                        Self.publish(PadValues(), slot: slot)
+                    }
+                }
+                menuInput(PadInput())
+            }
+        } else if event == .becomeActive && PadRouter.shared.handedOff {
+            attachPads()
+        }
         defer { GyroSensors.shared.appState(active: lifecycle.active && !lifecycle.background) }
         defer { if event == .resignActive { OnScreenControls.shared.releaseAll() } }
         for a in actions {
@@ -420,23 +441,27 @@ final class HostIO {
         // The log names each accessory the app saw.
         HostIO.log("hostio: controller connected \"\(c.vendorName ?? "?")\" category \"\(c.productCategory)\" extended=\(c.extendedGamepad != nil)")
         guard let pad = c.extendedGamepad else { return }
+        // Hand off player one before assigning a physical pad. A neutral
+        // snapshot clears held buttons without disconnecting the guest slot.
+        VirtualGamepad.shared.yieldToController()
         extended.insert(ObjectIdentifier(c))
         defer { OnScreenControls.shared.controllersChanged(extended.count) }
         guard let slot = slots.connect(ObjectIdentifier(c)) else { return }
         HostIO.log("hostio: controller \"\(c.vendorName ?? "?")\" is XInput slot \(slot)")
         padNames[slot] = c.vendorName ?? "?"
         defer { logControllerMaps() }
+        let owner = ObjectIdentifier(c)
         pad.valueChangedHandler = { gp, _ in
-            MainActor.assumeIsolated { HostIO.shared.padChanged(gp, slot: slot) }
+            MainActor.assumeIsolated { HostIO.shared.padChanged(gp, owner: owner, slot: slot) }
         }
         // Home is Playport's: held, it opens the in-game menu (the system's own use of it is off while a game runs).
         if let home = pad.buttonHome {
             home.preferredSystemGestureState = .disabled
             home.pressedChangedHandler = { [weak pad] _, _, _ in
-                MainActor.assumeIsolated { if let pad { HostIO.shared.padChanged(pad, slot: slot) } }
+                MainActor.assumeIsolated { if let pad { HostIO.shared.padChanged(pad, owner: owner, slot: slot) } }
             }
         }
-        padChanged(pad, slot: slot)
+        padChanged(pad, owner: owner, slot: slot)
     }
 
     /// Every pad the guest's again, after the app's screens had them
@@ -445,7 +470,12 @@ final class HostIO {
 
     private func detach(controller c: GCController) {
         HostIO.log("hostio: controller disconnected \"\(c.vendorName ?? "?")\"")
+        c.extendedGamepad?.valueChangedHandler = nil
+        c.extendedGamepad?.buttonHome?.pressedChangedHandler = nil
         extended.remove(ObjectIdentifier(c))
+        defer {
+            if extended.isEmpty && PadRouter.shared.handedOff { VirtualGamepad.shared.connect() }
+        }
         defer { OnScreenControls.shared.controllersChanged(extended.count) }
         guard let slot = slots.disconnect(ObjectIdentifier(c)) else { return }
         HostIO.trace.update { $0.pads[slot] = nil }
@@ -563,7 +593,9 @@ final class HostIO {
         #endif
     }
 
-    private func padChanged(_ gp: GCExtendedGamepad, slot: Int) {
+    private func padChanged(_ gp: GCExtendedGamepad, owner: ObjectIdentifier, slot: Int) {
+        guard lifecycle.active, PadRouter.shared.handedOff,
+              slots.slot(of: owner) == slot else { return }
         let input = PadInput(gp)   // UI/Pad/PadRouter.swift
         menuInput(input)
         Self.publish(PadMapping.values(input), slot: slot)
@@ -826,6 +858,11 @@ final class PacedMetalLayer: CAMetalLayer {
     /// The frame on screen, nil before the first or when it cannot be read.
     static var lastPresented: (any MTLTexture)? { shown.withLockUnchecked { $0 } }
 
+    // drawableSize can describe the next swap chain before its first frame
+    // arrives. Keep the dimensions of the drawable actually on screen.
+    private static let presentedSize = OSAllocatedUnfairLock(initialState: CGSize.zero)
+    static var pictureSize: CGSize { presentedSize.withLock { $0 } }
+
     private static let presents = OSAllocatedUnfairLock(initialState: PresentRate())
 
     /// The game's frame rate and frame time on screen now (the performance overlay).
@@ -897,6 +934,9 @@ final class PacedMetalLayer: CAMetalLayer {
                 if let then = Self.firstPresent.withLockUnchecked({ h in defer { h = nil }; return h }) { then() }
             }
             guard let t = (d as? CAMetalDrawable)?.texture else { return }
+            if d.presentedTime > 0 {
+                Self.presentedSize.withLock { $0 = CGSize(width: t.width, height: t.height) }
+            }
             let readable = Self.readable(t)
             Self.shown.withLockUnchecked { $0 = readable }
         }
@@ -990,6 +1030,13 @@ final class GameSurfaceView: UIView {
         // rotation: follow the new panel's scale, and its safe area for the
         // views over the game (WindowInsets reads it only on a rotation).
         if bounds.size != laidOutSize {
+            if laidOutSize != .zero {
+                if let touch = gameTouch {
+                    route(touch.location(in: self), phase: .cancelled)
+                    gameTouch = nil
+                }
+                OnScreenControls.shared.releaseAll()
+            }
             laidOutSize = bounds.size
             if let screen = window?.screen, contentScaleFactor != screen.nativeScale {
                 contentScaleFactor = screen.nativeScale
@@ -1011,7 +1058,7 @@ final class GameSurfaceView: UIView {
         // a foldable's inner panel stays as it is held when the virtual gamepad can go under
         // the game (VirtualGamepad.swift: the guest's screen is the panel's long side wide).
         window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-        if !(VirtualGamepad.shared.enabled && Panel.isLarge(window.screen)) {
+        if !Panel.isLarge(window.screen) {
             window.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape))
         }
         if !registered, let layer = layer as? CAMetalLayer {
@@ -1057,6 +1104,10 @@ final class GameSurfaceView: UIView {
             return
         }
         let r = picture
+        if phase == .began && !r.contains(p) {
+            gameTouch = nil
+            return
+        }
         HostIO.shared.touch(at: CGPoint(x: p.x - r.minX, y: p.y - r.minY), in: r.size, phase: phase)
     }
 
@@ -1064,7 +1115,8 @@ final class GameSurfaceView: UIView {
     /// (contentsGravity resizeAspect). A game touch maps through it, and so does the on-screen
     /// controls' pointer surface (Point & click; OnScreenControls.began).
     var picture: CGRect {
-        guard let d = (layer as? CAMetalLayer)?.drawableSize else { return bounds }
+        let shown = PacedMetalLayer.pictureSize
+        let d = shown == .zero ? ((layer as? CAMetalLayer)?.drawableSize ?? bounds.size) : shown
         let r = Display.aspectFit(contentWidth: d.width, contentHeight: d.height, width: bounds.width, height: bounds.height)
         return CGRect(x: r.0, y: r.1, width: r.2, height: r.3)
     }
