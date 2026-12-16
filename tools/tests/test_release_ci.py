@@ -85,7 +85,10 @@ def executable_lines(text):
     return [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
 
 
-DUO_SHA = "c92fb7b7ebd0d801baea8084941d4dabe81afaa6d5e368479e6b4febc78caa88"
+DUO_SHA = "20496d30cfcc7972647f6ddc1172cad3cd0377567d5b05238db33e3bc23ef036"
+
+UPDATES_SHA = "24efb0f70fa720442251c9ab2d56212dc524c55be25a2a3e9c6ef9965701734d"
+
 
 def workflow_problems(directory, duo=False):
     """Check the complete workflow directory, including untracked new workflows."""
@@ -98,6 +101,10 @@ def workflow_problems(directory, duo=False):
         if workflow.is_symlink() or not workflow.is_file() or hashlib.sha256(workflow.read_bytes()).hexdigest() != DUO_SHA:
             return ["missing or unreviewed Duo workflow"]
         entries.remove(workflow)
+        updates = directory / "updates.yml"
+        if updates.is_symlink() or not updates.is_file() or hashlib.sha256(updates.read_bytes()).hexdigest() != UPDATES_SHA:
+            return ["missing or unreviewed Duo release workflow"]
+        entries.remove(updates)
     if [entry.name for entry in entries] != sorted(APPROVED):
         return ["only the reviewed checks.yml and pages.yml workflows are allowed"]
     for workflow in entries:
@@ -140,6 +147,12 @@ class PolicyRegressions(unittest.TestCase):
         original = (REPO / ".github/workflows/duo.yml").read_bytes()
         workflow.write_bytes(original)
         self.assertTrue(workflow_problems(self.directory))
+        updates = self.directory / "updates.yml"
+        reviewed = (REPO / ".github/workflows/updates.yml").read_bytes()
+        self.assertTrue(workflow_problems(self.directory, duo=True))
+        updates.write_bytes(reviewed.replace(b"contents: read", b"contents: write"))
+        self.assertTrue(workflow_problems(self.directory, duo=True))
+        updates.write_bytes(reviewed)
         self.assertEqual(workflow_problems(self.directory, duo=True), [])
         workflow.write_bytes(original.replace(b"contents: read", b"contents: write"))
         self.assertTrue(workflow_problems(self.directory, duo=True))

@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import os
+from pathlib import Path
+import plistlib
+import subprocess
+import tempfile
+import unittest
+import zipfile
+
+import assemble
+
+
+class FeedTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.ipa = self.root / "test.ipa"
+
+    def make(self, bundle=assemble.BUNDLE, helper=True, signed=False):
+        with zipfile.ZipFile(self.ipa, "w") as z:
+            for prefix, suffix in [(assemble.APP, ""), (assemble.JIT, ".PlayportJIT")]:
+                if suffix and not helper:
+                    continue
+                z.writestr(prefix + "Info.plist", plistlib.dumps(dict(CFBundleIdentifier=bundle + suffix,
+                           CFBundleShortVersionString="0.5.0", CFBundleVersion="1",
+                           CFBundleExecutable="Game", MinimumOSVersion="26.0")))
+                z.writestr(prefix + "Game", b"data")
+            z.writestr(assemble.APP + "Licenses/license", b"docs")
+            z.writestr(assemble.APP + "games.json", b'{"games":[1]}')
+            z.writestr(assemble.JIT + "playport-universal.js", b"data")
+            if signed:
+                z.writestr(assemble.APP + "embedded.mobileprovision", b"example")
+
+    def test_feed(self):
+        self.make()
+        app = assemble.listing(self.ipa, "0.5.0", "a"*40)["apps"][0]
+        item = app["versions"][0]
+        self.assertEqual(item["size"], self.ipa.stat().st_size)
+        self.assertEqual(item["downloadURL"], app["downloadURL"])
+        self.assertIn("/releases/download/duo-0.5.0/Playport-Duo.ipa", item["downloadURL"])
+        self.assertEqual(app["bundleIdentifier"], assemble.BUNDLE)
+
+    def test_reject_wrong_package(self):
+        for options in [dict(bundle="wrong"), dict(helper=False), dict(signed=True)]:
+            self.make(**options)
+            with self.assertRaises((ValueError, KeyError)):
+                assemble.listing(self.ipa, "0.5.0", "b"*40)
+        self.make()
+        with self.assertRaises(ValueError):
+            assemble.listing(self.ipa, "0.6.0", "b"*40)
+
+    def test_no_repeat_or_downgrade(self):
+        gh = self.root / "gh"
+        gh.write_text('#!/bin/bash\nif [[ "$2" == */latest ]]; then echo "$TAG"; else echo duo-0.10.0; fi\n')
+        gh.chmod(0o755)
+        for tag in ["v0.10.0", "v0.9.0", "v0.11.0-beta"]:
+            env = dict(PATH=str(self.root)+":"+os.environ["PATH"], RUNNER_TEMP=str(self.root),
+                       GITHUB_SHA="a"*40, GITHUB_REPOSITORY=assemble.REPO, TAG=tag,
+                       GITHUB_REF="refs/heads/main", GITHUB_STEP_SUMMARY=str(self.root/"summary"))
+            result = subprocess.run(["bash", str(Path(__file__).with_name("prepare.sh"))], env=env, capture_output=True)
+            self.assertEqual(result.returncode, 1 if "beta" in tag else 0, result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

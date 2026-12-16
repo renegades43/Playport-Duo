@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Duo releases and Feather
+on:
+  schedule:
+    - cron: '17 11 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/updates.yml', '.github/duo/**']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: duo-stable
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.repository == 'renegades43/Playport-Duo' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      revision: ${{ steps.plan.outputs.revision }}
+      version: ${{ steps.plan.outputs.version }}
+      official: ${{ steps.plan.outputs.official }}
+      bootstrap: ${{ steps.plan.outputs.bootstrap }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - id: plan
+        name: Check the latest stable tag and prepare a clean merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/duo/test_feed.py
+          bash .github/duo/prepare.sh
+  validate:
+    needs: check
+    if: needs.check.outputs.revision != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ needs.check.outputs.revision }}
+          persist-credentials: false
+      - name: Verify candidate
+        run: |
+          sudo sysctl vm.mmap_rnd_bits=28
+          ./pp test --quick
+  build:
+    needs: [check, validate]
+    if: needs.check.outputs.bootstrap == 'false'
+    uses: ./.github/workflows/duo.yml
+    with:
+      revision: ${{ needs.check.outputs.revision }}
+  assemble:
+    needs: [check, validate, build]
+    if: >-
+      !cancelled() && needs.check.result == 'success' && needs.validate.result == 'success' &&
+      (needs.check.outputs.bootstrap == 'true' || needs.build.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the existing tested build artifact
+        if: needs.check.outputs.bootstrap == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16655239933/zip" > previous.zip
+          echo 'bc535d6c0c120860a25ec3c4750b4840c332a0719807334777cd9484105f6c53  previous.zip' | sha256sum -c -
+          unzip -q previous.zip -d built
+      - uses: actions/download-artifact@v4
+        if: needs.check.outputs.bootstrap == 'false'
+        with:
+          name: Playport-Duo-unsigned
+          path: built
+      - name: Check IPA, fetch corresponding sources and generate the Feather feed
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          REVISION: ${{ needs.check.outputs.revision }}
+          OFFICIAL: ${{ needs.check.outputs.official }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v$VERSION" -R playportdev/playport -p "Playport-$VERSION-source.tar" -p SHA256SUMS
+          unset GH_TOKEN
+          python3 .github/duo/assemble.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-duo-distribution
+          path: dist/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+  publish:
+    needs: [check, assemble]
+    if: "!cancelled() && needs.assemble.result == 'success'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-duo-distribution
+          path: dist
+      - name: Verify draft assets and publish
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          REVISION: ${{ needs.check.outputs.revision }}
+          BOOTSTRAP: ${{ needs.check.outputs.bootstrap }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/duo/publish.sh

@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 name: Playport Duo IPA
 on:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
   workflow_dispatch:
   push:
     branches: [main, iphone-duo]
-    paths: ['app/**', 'site/compatibility/games.json', 'build/**', 'patches/**', 'pins.lock', 'upstream/**', '.github/workflows/duo.yml']
+    paths: ['app/**', 'site/compatibility/games.json', 'build/**', 'patches/**', 'pins.lock', 'upstream/**']
 permissions:
   actions: read
   contents: read
 concurrency:
-  group: duo-${{ github.ref }}
+  group: duo-${{ inputs.revision || github.ref }}
   cancel-in-progress: true
 jobs:
   sdk:
@@ -20,6 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
       - name: Prepare encrypted SDK for this build
         env:
@@ -42,6 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
       - name: Generate one-time recipient key
         run: |
@@ -71,6 +78,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - name: Check for identical runtime inputs from the previous Duo build
@@ -97,6 +105,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
       - name: Verify and reuse matching phone resources
         if: needs.tests.outputs.reuse == 'true'
