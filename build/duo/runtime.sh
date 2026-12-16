@@ -2,13 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Adapted from KevZhi/playport repair-duo.yml (c43d0410).
 set -euo pipefail
-for i in {1..90}; do
-  gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n sdk-transfer -D /tmp/transfer && break
+for i in {1..180}; do
+  gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "sdk-transfer-$GITHUB_RUN_ATTEMPT" -D /tmp/transfer && break
   sleep 10
 done
 test -s /tmp/transfer/sdk.enc
 set -euo pipefail
-export TRANSFER_KEY=$(openssl pkeyutl -decrypt -inkey "$RUNNER_TEMP/private.pem" -in /tmp/transfer/key.enc)
+TRANSFER_KEY=$(openssl pkeyutl -decrypt -inkey "$RUNNER_TEMP/private.pem" -in /tmp/transfer/key.enc)
+export TRANSFER_KEY
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:TRANSFER_KEY -in /tmp/transfer/sdk.enc | tar xzf - -C /tmp/transfer
 set -euo pipefail
 unset TRANSFER_KEY GH_TOKEN

@@ -4,7 +4,7 @@
 set -euo pipefail
 source build/duo/xcode.sh
 for i in {1..90}; do
-  gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n recipient -D "$RUNNER_TEMP/pub" && break
+  gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "recipient-$GITHUB_RUN_ATTEMPT" -D "$RUNNER_TEMP/pub" && break
   sleep 10
 done
 test -s "$RUNNER_TEMP/pub/key.pem"

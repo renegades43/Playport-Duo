@@ -85,9 +85,9 @@ def executable_lines(text):
     return [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
 
 
-DUO_SHA = "5efaebdde5d918eb4f14dc6f30d0099e29e6dfeb72a95ff89944a249987cc6bb"
+DUO_SHA = "d14b5e2f6c955d9f4f18ae2af804399bcad183e4715f3372196332bbef7b9556"
 
-UPDATES_SHA = "0347b25525555d44e9c7862f8082130bb758448720dfd125a41e1965e6c68b12"
+UPDATES_SHA = "e6217f56802951cc7e7edf681be52b9d365af41f06c6e82ca567f5d4c18714f3"
 
 
 def workflow_problems(directory, duo=False):
