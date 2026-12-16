@@ -49,7 +49,7 @@ def listing(ipa, version, revision):
     url = f"{URL}/releases/download/duo-{version}/Playport-Duo.ipa"
     item = dict(version=version, date=date, size=ipa.stat().st_size, downloadURL=url,
                 buildVersion=app["CFBundleVersion"], minOSVersion=app["MinimumOSVersion"],
-                localizedDescription=f"Playport Duo {version} · Community build for both Duo screens.")
+                localizedDescription=f"Playport Duo {version} · Adjust Fit, Fill, Stretch and zoom per game with a three-finger tap.")
     game = dict(name="Playport Duo", bundleIdentifier=BUNDLE, developerName="Playport contributors & renegades43",
                 iconURL=icon, subtitle="PC games on both Duo screens", tintColor="F5B544",
                 localizedDescription="Community fork with touch and controller support, adaptive layouts and offline compatibility reports. Keep the JIT extension when signing.",
@@ -127,7 +127,7 @@ def main():
     shutil.copyfile(ipa, dist / "Playport-Duo.ipa")
     for file in [source, files / "REVISION.txt", files / "Playport-Duo.entitlements"]:
         shutil.copyfile(file, dist / file.name)
-    sources(dist, version, revision, official)
+    sources(dist, os.environ["UPSTREAM_VERSION"], revision, official)
     checks = "".join(f"{digest(f)}  {f.name}\n" for f in sorted(dist.iterdir()))
     (dist / "SHA256SUMS").write_text(checks)
     print(checks)

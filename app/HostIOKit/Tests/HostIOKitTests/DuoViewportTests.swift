@@ -44,6 +44,20 @@ final class DuoViewportTests: XCTestCase {
         XCTAssertEqual(rect(.stretch, 300), rect(.stretch, 200))
     }
 
+    func testInternalBordersCanBeRemovedIndependently() {
+        let zoom = Display.Presentation(mode: .stretch, percent: 135, verticalPercent: 168)
+        let r = zoom.picture(contentWidth: 1536, contentHeight: 1080, width: 1536, height: 1080)
+        XCTAssertEqual(r.center.x, 768, accuracy: 0.001)
+        XCTAssertEqual(r.center.y, 540, accuracy: 0.001)
+        XCTAssertLessThanOrEqual(r.x + 196 * zoom.zoom, 0)
+        XCTAssertLessThanOrEqual(r.y + 218 * zoom.verticalZoom, 0)
+        XCTAssertEqual(Display.Presentation(mode: .fit, percent: 135, verticalPercent: 168).verticalPercent, 135)
+        let rotated = Display.Presentation(mode: .fill)
+            .picture(contentWidth: 1280, contentHeight: 720, width: 468, height: 668)
+        XCTAssertEqual(rotated.height, 668, accuracy: 0.001)
+        XCTAssertLessThan(rotated.x, 0)
+    }
+
     func testCroppedPointerAccountsForInvisibleEdges() {
         let frame = TouchRect(x: 0, y: 0, width: 480, height: 640)
         let crop = Display.Presentation(mode: .stretch, percent: 200)

@@ -1077,6 +1077,7 @@ private struct GameDetailPage: View {
         if Panel.isFoldable {
             performanceRow(settings)
         }
+        GameDisplayRows(titleID: t.id, context: context)
         PadRow(id: "opt:aspect", title: "Aspect ratio", value: aspect.text, accessory: .chevron, changed: aspect.changed,
                style: .plain, reset: aspect.changed ? { settings.wrappedValue.aspect = nil } : nil) {
             PadModal.shared.picker(

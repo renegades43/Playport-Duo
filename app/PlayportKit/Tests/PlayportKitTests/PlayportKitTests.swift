@@ -2197,17 +2197,17 @@ final class QuickMenuTests: XCTestCase {
         XCTAssertEqual(m.ring, .quit)
         m.move(down: false)
         XCTAssertEqual(m.ring, .controller)
-        XCTAssertEqual(m.steps(to: .resume), [false, false, false, false, false, false])
+        XCTAssertEqual(m.steps(to: .resume), Array(repeating: false, count: 7))
         XCTAssertEqual(m.steps(to: .controller), [])
         XCTAssertNil(m.steps(to: .padLayout))
         m = QuickMenu()
-        XCTAssertEqual(m.steps(to: .quit), [true, true, true, true, true, true, true])
+        XCTAssertEqual(m.steps(to: .quit), Array(repeating: true, count: 8))
         // The virtual gamepad's rows come after the overlay.
         var p = QuickMenu(virtualPad: true)
-        XCTAssertEqual(p.items, [.resume, .controls, .keyboard, .text, .screenshot, .overlay, .padLayout, .padEdit, .controller, .quit])
-        for _ in 0..<6 { p.move(down: true) }
+        XCTAssertEqual(p.items, [.resume, .controls, .display, .keyboard, .text, .screenshot, .overlay, .padLayout, .padEdit, .controller, .quit])
+        for _ in 0..<7 { p.move(down: true) }
         XCTAssertEqual(p.ring, .padLayout)
-        XCTAssertEqual(p.steps(to: .resume), [false, false, false, false, false, false])
+        XCTAssertEqual(p.steps(to: .resume), Array(repeating: false, count: 7))
     }
 
     func testWhatTheRowsSay() {
@@ -2220,11 +2220,11 @@ final class QuickMenuTests: XCTestCase {
         XCTAssertEqual(QuickMenu.controller(name: nil, battery: nil, scriptedPad: true), "Scripted pad")
         XCTAssertEqual(QuickMenu.controller(name: "DualSense", battery: 70, scriptedPad: true), "DualSense · 70%")
         XCTAssertEqual(QuickMenu().items.map(\.title),
-                       ["Resume", "Controls", "Touch keyboard", "Type text", "Screenshot", "Performance overlay", "Controller",
+                       ["Resume", "Controls", "Display", "Touch keyboard", "Type text", "Screenshot", "Performance overlay", "Controller",
                         "Quit game"])
         // The driver's menu:ROW names (tools/ui.py ACTION_RE).
         XCTAssertEqual(QuickMenu().items.map(\.rawValue),
-                       ["resume", "controls", "keyboard", "text", "screenshot", "overlay", "controller", "quit"])
+                       ["resume", "controls", "display", "keyboard", "text", "screenshot", "overlay", "controller", "quit"])
     }
 
     func testTheControlsPanelTakesTheRingAndGivesItBack() {
@@ -2250,6 +2250,8 @@ final class QuickMenuTests: XCTestCase {
         XCTAssertEqual(m.ring, .controls)   // the rows' ring stays on Controls
         m.closePanel()
         XCTAssertNil(m.panel)
+        m.move(down: true)
+        XCTAssertEqual(m.ring, .display)
         m.move(down: true)
         XCTAssertEqual(m.ring, .keyboard)
         m.openPanel(.opacity)

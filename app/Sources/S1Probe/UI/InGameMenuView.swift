@@ -48,6 +48,8 @@ import WineHost
 final class InGameMenu: ObservableObject {
     static let shared = InGameMenu()
 
+    @Published private(set) var editingDisplay = false
+    @Published var displayRow = 0
     @Published private(set) var isOpen = false
     @Published private(set) var menu = QuickMenu()
     /// The performance overlay's setting.
@@ -94,6 +96,10 @@ final class InGameMenu: ObservableObject {
     /// A press from a pad (HostIO) or, in a dev build, the driver.
     func press(_ b: NavButton) {
         guard isOpen, !quitting, !PadLayoutEditor.shared.isOpen else { return }
+        if editingDisplay {
+            displayPress(b)
+            return
+        }
         if LayoutEditorSession.shared.isUp(.inGame) {
             LayoutEditorSession.shared.press(b)
             #if !PLAYPORT_RELEASE
@@ -147,6 +153,9 @@ final class InGameMenu: ObservableObject {
         switch item {
         case .resume: resume()
         case .controls: menu.openPanel()
+        case .display:
+            displayRow = 0
+            editingDisplay = true
         case .keyboard:
             // Back to the game, with the touch keyboard open over it (its keys reach the game only with the menu down).
             resume()
@@ -161,6 +170,31 @@ final class InGameMenu: ObservableObject {
         case .padEdit: PadLayoutEditor.shared.open(VirtualGamepad.shared.layout.id, fromGame: true)
         case .controller: PadRouter.shared.refreshControllers()
         case .quit: quit()
+        }
+    }
+
+    private func displayPress(_ button: NavButton) {
+        let id = TitleLaunch.shared.titleID
+        let store = GameDisplay.shared
+        let value = store.value(for: id)
+        switch button {
+        case .b: editingDisplay = false
+        case .menu: resume()
+        case .y:
+            displayRow = 0
+            store.save(Display.Presentation(), for: id)
+        case .up: displayRow = max(0, displayRow - 1)
+        case .down: displayRow = min(value.mode == .stretch ? 2 : 1, displayRow + 1)
+        case .left, .right, .a:
+            let by = button == .left ? -1 : 1
+            if displayRow == 0 {
+                store.save(value.selecting(Self.step(value.mode, by: by, wrapping: true)), for: id)
+            } else {
+                let vertical = displayRow == 2
+                let current = vertical ? value.verticalPercent : value.percent
+                store.save(value.zoomed(to: current + by, vertical: vertical), for: id)
+            }
+        default: break
         }
     }
 
@@ -276,6 +310,7 @@ final class InGameMenu: ObservableObject {
             editor = false
         }
         PadLayoutEditor.shared.close()
+        editingDisplay = false
         isOpen = false
         paused = false
         HostIO.sessionControl(Int(PP_CONTROL_RESUME), "resume")
@@ -296,6 +331,7 @@ final class InGameMenu: ObservableObject {
         if LayoutEditorSession.shared.isUp(.inGame) { LayoutEditorSession.shared.close() }
         editor = false
         GameTextBar.shared.close()
+        editingDisplay = false
         isOpen = false
         paused = false
         quitting = false
@@ -451,13 +487,18 @@ struct InGameMenuView: View {
     @ObservedObject private var store = ControlsStore.shared
     @ObservedObject private var layoutEditor = LayoutEditorSession.shared
     @ObservedObject private var pad = VirtualGamepad.shared
+    @ObservedObject private var display = GameDisplay.shared
 
     var body: some View {
         GeometryReader { proxy in
-            let scale = min(1, max(1, proxy.size.width) / 760, max(1, proxy.size.height) / 390)
-            menuBody
-                .frame(width: proxy.size.width / scale, height: proxy.size.height / scale)
-                .scaleEffect(scale, anchor: .topLeading)
+            if model.editingDisplay {
+                LiveGameDisplay()
+            } else {
+                let scale = min(1, max(1, proxy.size.width) / 760, max(1, proxy.size.height) / 390)
+                menuBody
+                    .frame(width: proxy.size.width / scale, height: proxy.size.height / scale)
+                    .scaleEffect(scale, anchor: .topLeading)
+            }
         }.ignoresSafeArea()
     }
 
@@ -473,10 +514,17 @@ struct InGameMenuView: View {
                     .padding(.horizontal, 14)
                 Text(launch.title).font(PP.display(24)).lineLimit(1).minimumScaleFactor(0.6)
                     .padding(.horizontal, 14).padding(.bottom, 10)
-                ForEach(model.menu.items, id: \.self) { item in
-                    row(item)
+                ScrollViewReader { scroll in
+                    ScrollView {
+                        VStack(spacing: 3) {
+                            ForEach(model.menu.items, id: \.self) { item in
+                                row(item).id(item)
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                    .onChange(of: model.menu.ring) { _, item in scroll.scrollTo(item) }
                 }
-                Spacer(minLength: 0)
             }
             .padding(.top, 22).padding(.leading, lead).padding(.trailing, 20)
             .frame(width: 330 + lead - 44, alignment: .leading)
@@ -562,6 +610,7 @@ struct InGameMenuView: View {
         switch item {
         case .resume: return nil
         case .controls: return controls.state.summary
+        case .display: return display.value(for: launch.titleID).summary
         case .keyboard: return controls.keyboard ? "Open" : nil
         case .text: return textBar.isOpen ? "Open" : nil
         case .screenshot: return model.shot ?? "Saved to Photos"

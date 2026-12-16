@@ -24,7 +24,7 @@ jobs:
       revision: ${{ steps.plan.outputs.revision }}
       version: ${{ steps.plan.outputs.version }}
       official: ${{ steps.plan.outputs.official }}
-      bootstrap: ${{ steps.plan.outputs.bootstrap }}
+      upstream_version: ${{ steps.plan.outputs.upstream_version }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -52,7 +52,7 @@ jobs:
           ./pp test --quick
   build:
     needs: [check, validate]
-    if: needs.check.outputs.bootstrap == 'false'
+    if: needs.check.outputs.revision != ''
     uses: ./.github/workflows/duo.yml
     with:
       revision: ${{ needs.check.outputs.revision }}
@@ -60,7 +60,7 @@ jobs:
     needs: [check, validate, build]
     if: >-
       !cancelled() && needs.check.result == 'success' && needs.validate.result == 'success' &&
-      (needs.check.outputs.bootstrap == 'true' || needs.build.result == 'success')
+      needs.build.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -68,16 +68,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify the existing tested build artifact
-        if: needs.check.outputs.bootstrap == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16655239933/zip" > previous.zip
-          echo 'bc535d6c0c120860a25ec3c4750b4840c332a0719807334777cd9484105f6c53  previous.zip' | sha256sum -c -
-          unzip -q previous.zip -d built
       - uses: actions/download-artifact@v4
-        if: needs.check.outputs.bootstrap == 'false'
         with:
           name: Playport-Duo-unsigned
           path: built
@@ -85,10 +76,11 @@ jobs:
         env:
           VERSION: ${{ needs.check.outputs.version }}
           REVISION: ${{ needs.check.outputs.revision }}
+          UPSTREAM_VERSION: ${{ needs.check.outputs.upstream_version }}
           OFFICIAL: ${{ needs.check.outputs.official }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "v$VERSION" -R playportdev/playport -p "Playport-$VERSION-source.tar" -p SHA256SUMS
+          gh release download "v$UPSTREAM_VERSION" -R playportdev/playport -p "Playport-$UPSTREAM_VERSION-source.tar" -p SHA256SUMS
           unset GH_TOKEN
           python3 .github/duo/assemble.py
       - uses: actions/upload-artifact@v4
@@ -119,6 +111,5 @@ jobs:
         env:
           VERSION: ${{ needs.check.outputs.version }}
           REVISION: ${{ needs.check.outputs.revision }}
-          BOOTSTRAP: ${{ needs.check.outputs.bootstrap }}
           GH_TOKEN: ${{ github.token }}
         run: bash .github/duo/publish.sh

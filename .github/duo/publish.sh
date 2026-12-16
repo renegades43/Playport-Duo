@@ -5,25 +5,18 @@ set -euo pipefail
 [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $REVISION =~ ^[a-f0-9]{40}$ ]]
 tag=duo-$VERSION
 target=$REVISION
-if [[ $BOOTSTRAP == true ]]; then target=$GITHUB_SHA; fi
 gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha | grep -Fx "$GITHUB_SHA"
 cd dist
 sha256sum --check SHA256SUMS
 # Keep the previous release live until every asset is present.
-# The initial release was left as an empty draft by the original publisher.
 # A new workflow commit changes the target SHA. Never use that SHA to find a draft.
 api="repos/$GITHUB_REPOSITORY/releases"
 title="Playport Duo $VERSION"
-if [[ $BOOTSTRAP == true ]]; then
-  [[ $tag == duo-0.5.0 ]]
-  id=484421445
-else
-  gh api --paginate --slurp "$api?per_page=100" > ../releases.json
-  id=$(jq -r --arg tag "$tag" '.[][] | select(.tag_name==$tag) | .id' ../releases.json)
-  if [[ -z $id ]]; then
-    id=$(gh api -X POST "$api" -f tag_name="$tag" -f target_commitish="$target" -F draft=true \
-      -f name="$title" -f body="$(cat ../.github/duo/RELEASE.md)" --jq .id)
-  fi
+gh api --paginate --slurp "$api?per_page=100" > ../releases.json
+id=$(jq -r --arg tag "$tag" '.[][] | select(.tag_name==$tag) | .id' ../releases.json)
+if [[ -z $id ]]; then
+  id=$(gh api -X POST "$api" -f tag_name="$tag" -f target_commitish="$target" -F draft=true \
+    -f name="$title" -f body="$(cat ../.github/duo/RELEASE.md)" --jq .id)
 fi
 [[ $id =~ ^[0-9]+$ ]]
 echo "Verifying draft $id for $tag"
@@ -74,7 +67,7 @@ remote={a['name']: a['digest'] for a in release['assets'] if a['state']=='upload
 local={p.name:'sha256:'+hashlib.file_digest(p.open('rb'),'sha256').hexdigest() for p in pathlib.Path('.').iterdir()}
 assert remote == local, (remote,local)
 PY
-if [[ $BOOTSTRAP == false && $GITHUB_SHA != "$REVISION" ]]; then
+if [[ $GITHUB_SHA != "$REVISION" ]]; then
   # Fast forward only a tested merge, never overwrite newer work.
   gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha | grep -Fx "$GITHUB_SHA"
   gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$REVISION" -F force=false --silent
@@ -93,7 +86,7 @@ cmp Playport-Duo.ipa ../public.ipa
 sha256sum ../public.ipa
 echo "Verified public download $ipa ($(stat -c %s ../public.ipa) bytes)"
 echo "Feather source verified: $url/source.json" | tee -a "$GITHUB_STEP_SUMMARY"
-if [[ $BOOTSTRAP == false && $GITHUB_SHA != "$REVISION" ]]; then
+if [[ $GITHUB_SHA != "$REVISION" ]]; then
   # Remove only the temporary branch whose exact commit is now on main.
   branch="heads/duo-candidate/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
   if [[ $(gh api "repos/$GITHUB_REPOSITORY/git/ref/$branch" --jq .object.sha) == "$REVISION" ]]; then

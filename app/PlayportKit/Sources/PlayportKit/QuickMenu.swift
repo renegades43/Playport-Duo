@@ -14,12 +14,13 @@
 import Foundation
 
 public enum QuickMenuItem: String, CaseIterable, Sendable {
-    case resume, controls, keyboard, text, screenshot, overlay, padLayout, padEdit, controller, quit
+    case resume, controls, display, keyboard, text, screenshot, overlay, padLayout, padEdit, controller, quit
 
     public var title: String {
         switch self {
         case .resume: "Resume"
         case .controls: "Controls"
+        case .display: "Display"
         case .keyboard: "Touch keyboard"
         case .text: "Type text"
         case .screenshot: "Screenshot"

@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import plistlib
+import runpy
 import subprocess
 import tempfile
 import unittest
@@ -31,6 +32,12 @@ class FeedTests(unittest.TestCase):
             z.writestr(assemble.JIT + "playport-universal.js", b"data")
             if signed:
                 z.writestr(assemble.APP + "embedded.mobileprovision", b"example")
+
+    def test_duo_patch_tracks_upstream(self):
+        version = runpy.run_path("build/duo/version.py")["duo_version"]
+        self.assertEqual(version("0.5.0"), "0.5.1")
+        self.assertEqual(version("0.5.1"), "0.5.2")
+        self.assertEqual(version("0.6.0"), "0.6.0")
 
     def test_feed(self):
         self.make()

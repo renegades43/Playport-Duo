@@ -71,6 +71,8 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   tests:
+    # The release workflow calls this build after validating the same revision.
+    if: inputs.revision != '' || github.event_name != 'push' || !contains(github.event.head_commit.message, '[duo-release]')
     outputs:
       reuse: ${{ steps.reuse.outputs.ready }}
     runs-on: xcode-27

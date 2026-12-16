@@ -165,7 +165,7 @@ best-effort and reported as unconfirmed; transport loss/SIGKILL can leave cancel
                          the game's first frame, then hold the controller's Home button 0.8 s through
                          HostIO's pad handling, which opens Playport's in-game menu over the paused
                          game (UI/InGameMenuView.swift)
-  menu:ROW               in that menu, move its ring to ROW (resume, controls, layout, keyboard, text, screenshot,
+  menu:ROW               in that menu, move its ring to ROW (resume, controls, display, layout, keyboard, text, screenshot,
                          overlay, controller, quit) and press A; pad:up/down/a/b press into the menu while it is up.
                          menu:keyboard goes back to the game with the touch keyboard open over it; menu:text
                          goes back to it with the text bar and the iOS keyboard open over it (UI/TextBarView.swift).
@@ -653,7 +653,7 @@ ACTION_RE = re.compile((r"^(?:install:[0-9]+(?:@[A-Za-z0-9._-]+)?|(?:pause-resum
                         r"|import:[A-Za-z0-9 ._()'+-]+(?:/[A-Za-z0-9 ._()'+-]+)*"
                        r"|notice:bnet-[a-z0-9_]+=(?:accept|decline)|update:bnet-[a-z0-9_]+(?:=install)?"
                        r"|hud:(?:on|off)|open:[a-z]+(?:-[A-Za-z0-9 ._-]+(?:#[a-z]+)?)?|open:settings#(?:accounts|steam|graphics|downloads|controls|controllers|gyro|controller|storage|setup|about|launchers|developer|account|jit|memory|diagnostics|pairing|probes|logs|jitdump)|open:licences(?:#[a-z0-9 ._-]+)?|pad:(?:{b})(?:\+(?:{b}))*|set:[A-Za-z0-9._-]+=[^,]*"
-                       r"|wait:[0-9]{1,3}|tap:(?:0(?:\.[0-9]+)?|1(?:\.0+)?):(?:0(?:\.[0-9]+)?|1(?:\.0+)?)|menu:(?:open|resume|controls|layout|keyboard|text|screenshot|overlay|controller|quit)"
+                       r"|wait:[0-9]{1,3}|tap:(?:0(?:\.[0-9]+)?|1(?:\.0+)?):(?:0(?:\.[0-9]+)?|1(?:\.0+)?)|menu:(?:open|resume|controls|display|layout|keyboard|text|screenshot|overlay|controller|quit)"
                        r"|textbar:(?:close|secure|plain|tab|enter|backspace|secret(?:\+enter)?)|textbar:type:(?:[^,%\x00-\x1f\x7f]|%[0-9A-Fa-f]{2})+"
                        r"|touch:{t}(?:\+{t})*(?:@[0-9]{1,5})?|gyro:{g}(?:/{g})*|gesture:three-finger-tap|web:(?:wait|close)|web:click:[A-Za-z0-9 ._-]+"
                        r"|xbox:(?:signin|wait|signout|status|library|reset-device|(?:installed|licence|update|saves|lapse):[0-9A-Z]{12}|offline-device:(?:on|off|status)|addons:[0-9A-Z]{12}|addon-(?:install|remove):[0-9A-Z]{12}/[0-9A-Z]{12})"

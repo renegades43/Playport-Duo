@@ -7,6 +7,7 @@ tar xzf staged.tgz
 APP="$PWD/app"
 export APP
 sed -n '/^cat > /,/^EOF$/p; /^for n in KosmicKrisp/,/^done$/p' app/Xcode/sync-staged.sh | bash -e
+python3 build/duo/version.py --stamp
 brew install xcodegen
 cd app/Xcode
 echo 'PLAYPORT_BUNDLE_ID = io.github.renegades43.playportduo' > Local.xcconfig

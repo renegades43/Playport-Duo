@@ -946,10 +946,14 @@ final class PacedMetalLayer: CAMetalLayer {
     }
 }
 
-/// The full-screen view DXMT presents into: its backing layer is a
-/// PacedMetalLayer, registered with IOSDisplayShim when the view reaches a window.
-/// The swap chain is aspect-fitted, black around it, and touches map into
-/// the fitted picture: one finger at a time is the game's (the first down).
+/// Keep the drawable's logical bounds and native scale stable. Only its
+/// presentation is transformed, leaving GDI dialogs and touch controls in place.
+private final class GamePictureView: UIView {
+    override class var layerClass: AnyClass { PacedMetalLayer.self }
+}
+
+/// The game's surface and its unscaled overlays. Touches map through the
+/// entire picture, including its offscreen edges.
 /// While the on-screen controls show, a finger outside them is no one's
 /// (HostIOKit TouchRoute): no cursor, no click.
 /// A three-finger tap anywhere on it, on the on-screen controls too, opens the
@@ -957,7 +961,8 @@ final class PacedMetalLayer: CAMetalLayer {
 /// the controls and the game, and iOS's own three-finger editing gestures
 /// (undo, copy, paste) are off here.
 final class GameSurfaceView: UIView {
-    override class var layerClass: AnyClass { PacedMetalLayer.self }
+    private let imageView = GamePictureView(frame: .zero)
+    private var presentation = Display.Presentation()
     override var canBecomeFirstResponder: Bool { true }
     override var editingInteractionConfiguration: UIEditingInteractionConfiguration { .none }
     private var registered = false
@@ -982,7 +987,10 @@ final class GameSurfaceView: UIView {
     init() {
         super.init(frame: .zero)
         backgroundColor = .black
-        layer.contentsGravity = .resizeAspect
+        clipsToBounds = true
+        imageView.isUserInteractionEnabled = false
+        imageView.layer.contentsGravity = .resizeAspect
+        addSubview(imageView)
         layer.addSublayer(windows)
         addSubview(controls)
         addSubview(magnifier)
@@ -1014,10 +1022,33 @@ final class GameSurfaceView: UIView {
 
     required init?(coder: NSCoder) { fatalError("GameSurfaceView is created in code") }
 
+    func presentPicture(_ value: Display.Presentation) {
+        guard value != presentation else { return }
+        if let touch = gameTouch {
+            route(touch.location(in: self), phase: .cancelled)
+            gameTouch = nil
+        }
+        OnScreenControls.shared.releaseAll()
+        presentation = value
+        UIView.performWithoutAnimation {
+            switch value.mode {
+            case .fit: imageView.layer.contentsGravity = .resizeAspect
+            case .fill: imageView.layer.contentsGravity = .resizeAspectFill
+            case .stretch: imageView.layer.contentsGravity = .resize
+            }
+            imageView.transform = CGAffineTransform(scaleX: value.zoom, y: value.verticalZoom)
+        }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        imageView.bounds = CGRect(origin: .zero, size: bounds.size)
+        imageView.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        if let scale = window?.screen.nativeScale, imageView.contentScaleFactor != scale {
+            imageView.contentScaleFactor = scale
+        }
         windows.frame = bounds
         windows.setNeedsLayout()
         CATransaction.commit()
@@ -1054,12 +1085,14 @@ final class GameSurfaceView: UIView {
         // leaving it at 1 makes a native-pixel swapchain permanently suboptimal
         // (912x420 points versus 2736x1260 pixels on a 3x screen).
         contentScaleFactor = window.screen.nativeScale
+        imageView.contentScaleFactor = window.screen.nativeScale
+        presentPicture(GameDisplay.shared.value(for: TitleLaunch.shared.titleID))
         // Keep the Duo in its current orientation when attaching the game surface.
         window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
         if !Panel.rotatesFreely(window.screen) {
             window.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape))
         }
-        if !registered, let layer = layer as? CAMetalLayer {
+        if !registered, let layer = imageView.layer as? CAMetalLayer {
             registered = true
             #if !PLAYPORT_RELEASE
             MetalHUD.show(on: layer)
@@ -1109,14 +1142,13 @@ final class GameSurfaceView: UIView {
         HostIO.shared.touch(at: CGPoint(x: p.x - r.minX, y: p.y - r.minY), in: r.size, phase: phase)
     }
 
-    /// Where the game's picture is in the view: the swap chain aspect-fitted, black around it
-    /// (contentsGravity resizeAspect). A game touch maps through it, and so does the on-screen
-    /// controls' pointer surface (Point & click; OnScreenControls.began).
+    /// Shared with direct touch, the pointer surface and the magnifier.
     var picture: CGRect {
         let shown = PacedMetalLayer.pictureSize
-        let d = shown == .zero ? ((layer as? CAMetalLayer)?.drawableSize ?? bounds.size) : shown
-        let r = Display.aspectFit(contentWidth: d.width, contentHeight: d.height, width: bounds.width, height: bounds.height)
-        return CGRect(x: r.0, y: r.1, width: r.2, height: r.3)
+        let d = shown == .zero ? ((imageView.layer as? CAMetalLayer)?.drawableSize ?? bounds.size) : shown
+        let r = presentation.picture(contentWidth: d.width, contentHeight: d.height,
+                                     width: bounds.width, height: bounds.height)
+        return CGRect(x: r.x, y: r.y, width: r.width, height: r.height)
     }
 
     #if !PLAYPORT_RELEASE

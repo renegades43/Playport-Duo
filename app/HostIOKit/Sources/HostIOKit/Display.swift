@@ -64,11 +64,14 @@ public enum Display {
     public struct Presentation: Equatable, Sendable {
         public let mode: Scaling
         public let percent: Int
+        public let verticalPercent: Int
+        public var verticalZoom: Double { Double(verticalPercent) / 100 }
         public var zoom: Double { Double(percent) / 100 }
 
-        public init(mode: Scaling = .fit, percent: Int = 100) {
+        public init(mode: Scaling = .fit, percent: Int = 100, verticalPercent: Int? = nil) {
             self.mode = mode
             self.percent = min(200, max(100, percent))
+            self.verticalPercent = mode == .stretch ? min(200, max(100, verticalPercent ?? percent)) : self.percent
         }
 
         public func picture(contentWidth cw: Double, contentHeight ch: Double,
@@ -81,7 +84,7 @@ public enum Display {
                 h = ch * scale
             }
             w *= zoom
-            h *= zoom
+            h *= verticalZoom
             return TouchRect(x: (width - w) / 2, y: (height - h) / 2, width: w, height: h)
         }
     }
