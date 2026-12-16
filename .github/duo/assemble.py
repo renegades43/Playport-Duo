@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import runpy
 import shutil
 import subprocess
@@ -65,13 +66,22 @@ def sources(dist, version, revision, official):
     require(digest(archive) == sums[archive.name], "Upstream source checksum")
     with tarfile.open(archive) as tar:
         manifest = json.load(tar.extractfile(archive.stem + "/SOURCE-MANIFEST.json"))
-    require(manifest["status"] == "complete" and manifest["playport"] == official, "Upstream source revision")
+    release_source = manifest["playport"]
+    print(f"Official tag {official}, release sources {release_source}, Duo {revision}", flush=True)
+    require(manifest["status"] == "complete" and re.fullmatch("[0-9a-f]{40}", release_source), "Upstream source manifest")
+    # Playport refreshed its 0.5.0 assets after the tag. Verify the actual
+    # source is between the tag and the Duo build, with identical shared pins.
+    subprocess.run(["git", "merge-base", "--is-ancestor", official, release_source], check=True)
+    subprocess.run(["git", "merge-base", "--is-ancestor", release_source, revision], check=True)
+    official = release_source
     def read(sha, file):
         return subprocess.check_output(["git", "show", sha + ":" + file])
     pack = runpy.run_path("build/source-bundle.py")
     pins = pack["parse_pins"](read(revision, "pins.lock").decode())
     catalog = json.loads(read(revision, "build/source-bundle.json"))
-    original = json.loads(read(official, "build/source-bundle.json"))
+    raw_catalog = read(official, "build/source-bundle.json")
+    require(hashlib.sha256(raw_catalog).hexdigest() == manifest["catalog_sha256"], "Upstream source catalog")
+    original = json.loads(raw_catalog)
     for key in ["files", "crates", "run_files"]:
         require(catalog[key] == original[key], "Review source changes in " + key)
     require(not catalog["missing"], "Source omissions")
