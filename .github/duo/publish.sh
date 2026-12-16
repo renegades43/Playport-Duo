@@ -10,14 +10,61 @@ gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha | grep -Fx
 cd dist
 sha256sum --check SHA256SUMS
 # Keep the previous release live until every asset is present.
-id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name==\"$tag\" and .draft and .target_commitish==\"$target\") | .id")
-if [[ -z $id ]]; then
-  gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$target" --draft \
-    --title "Playport Duo $VERSION" --notes-file ../.github/duo/RELEASE.md
-  id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name==\"$tag\" and .draft and .target_commitish==\"$target\") | .id")
+# The initial release was left as an empty draft by the original publisher.
+# A new workflow commit changes the target SHA. Never use that SHA to find a draft.
+api="repos/$GITHUB_REPOSITORY/releases"
+title="Playport Duo $VERSION"
+if [[ $BOOTSTRAP == true ]]; then
+  [[ $tag == duo-0.5.0 ]]
+  id=484421445
+else
+  gh api --paginate --slurp "$api?per_page=100" > ../releases.json
+  id=$(jq -r --arg tag "$tag" '.[][] | select(.tag_name==$tag) | .id' ../releases.json)
+  if [[ -z $id ]]; then
+    id=$(gh api -X POST "$api" -f tag_name="$tag" -f target_commitish="$target" -F draft=true \
+      -f name="$title" -f body="$(cat ../.github/duo/RELEASE.md)" --jq .id)
+  fi
 fi
 [[ $id =~ ^[0-9]+$ ]]
-gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber ./*
+echo "Verifying draft $id for $tag"
+gh api "$api/$id" > ../draft.json
+jq -e --arg tag "$tag" --arg title "$title" \
+  '.draft and .tag_name==$tag and .name==$title and .author.login=="github-actions[bot]"' ../draft.json
+# Resume only this bot's draft. Keep every already verified asset intact.
+python3 - "$api/$id" <<'PY'
+import hashlib, http.client, json, os, pathlib, re, subprocess, sys
+
+path = sys.argv[1]
+prior = {a["name"]: a for a in json.load(open("../draft.json"))["assets"]}
+files = sorted(pathlib.Path(".").iterdir())
+if prior.keys() - {f.name for f in files}:
+    sys.exit("Unexpected assets in draft. Review before publishing.")
+for f in files:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", f.name) or not f.is_file() or f.is_symlink():
+        sys.exit("Unexpected distribution file")
+    with f.open("rb") as stream:
+        digest = "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
+    existing = prior.get(f.name)
+    if existing:
+        if existing["state"] == "uploaded" and existing.get("digest") == digest:
+            print("Already verified", f.name, flush=True)
+            continue
+        # Only incomplete or stale assets in the verified, unpublished draft.
+        subprocess.run(["gh", "api", "-X", "DELETE", path.rsplit("/", 1)[0] +
+                        "/assets/" + str(existing["id"]), "--silent"], check=True)
+    headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"], "User-Agent": "Playport-Duo",
+               "Content-Type": "application/json" if f.name == "source.json" else "application/octet-stream",
+               "Content-Length": str(f.stat().st_size)}
+    conn = http.client.HTTPSConnection("uploads.github.com", timeout=600)
+    with f.open("rb") as stream:
+        conn.request("POST", f"/{path}/assets?name={f.name}", body=stream, headers=headers)
+    response = conn.getresponse()
+    asset = json.load(response)
+    conn.close()
+    if response.status != 201 or asset.get("state") != "uploaded" or asset.get("digest") != digest:
+        sys.exit(f"Upload failed for {f.name}: HTTP {response.status}, {asset.get('message', 'check digest')}")
+    print("Uploaded and verified", f.name, flush=True)
+PY
 gh api "repos/$GITHUB_REPOSITORY/releases/$id" > ../assets.json
 python3 - <<'PY'
 import hashlib, json, pathlib
@@ -32,12 +79,19 @@ if [[ $BOOTSTRAP == false && $GITHUB_SHA != "$REVISION" ]]; then
   gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha | grep -Fx "$GITHUB_SHA"
   gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" -f sha="$REVISION" -F force=false --silent
 fi
-gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f make_latest=true --silent
+gh api -X PATCH "$api/$id" -f target_commitish="$target" -F draft=false -f make_latest=true --jq .html_url
 url="https://github.com/$GITHUB_REPOSITORY/releases/latest/download"
 curl -fsSL --retry 6 --retry-all-errors "$url/source.json" -o ../public.json
 cmp source.json ../public.json
-curl -fsSL --retry 4 --retry-all-errors --range 0-3 "$url/Playport-Duo.ipa" -o ../header
-head -c 4 ../header | cmp - <(printf 'PK\003\004')
+ipa=$(jq -er '.apps[0].versions[0].downloadURL' ../public.json)
+[[ $ipa == "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/Playport-Duo.ipa" ]]
+jq -e --arg url "$ipa" --arg version "$VERSION" --argjson size "$(stat -c %s Playport-Duo.ipa)" \
+  '.apps[0] | .downloadURL==$url and .version==$version and .versions[0].size==$size and
+   .versions[0].version==$version and .bundleIdentifier=="io.github.renegades43.playportduo"' ../public.json
+curl -fsSL --retry 5 --retry-all-errors "$ipa" -o ../public.ipa
+cmp Playport-Duo.ipa ../public.ipa
+sha256sum ../public.ipa
+echo "Verified public download $ipa ($(stat -c %s ../public.ipa) bytes)"
 echo "Feather source verified: $url/source.json" | tee -a "$GITHUB_STEP_SUMMARY"
 if [[ $BOOTSTRAP == false && $GITHUB_SHA != "$REVISION" ]]; then
   # Remove only the temporary branch whose exact commit is now on main.
