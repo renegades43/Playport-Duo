@@ -30,4 +30,29 @@ final class DuoViewportTests: XCTestCase {
         touches.ended(2, time: 0.3)
         XCTAssertTrue(touches.takeOutput().mouse.isEmpty)
     }
+
+    func testPresentationOnUnfoldedDisplay() {
+        func rect(_ mode: Display.Scaling, _ zoom: Int = 100) -> TouchRect {
+            Display.Presentation(mode: mode, percent: zoom)
+                .picture(contentWidth: 1280, contentHeight: 720, width: 1536, height: 1080)
+        }
+        XCTAssertEqual(rect(.fit), TouchRect(x: 0, y: 108, width: 1536, height: 864))
+        XCTAssertEqual(rect(.fill), TouchRect(x: -192, y: 0, width: 1920, height: 1080))
+        XCTAssertEqual(rect(.stretch), TouchRect(x: 0, y: 0, width: 1536, height: 1080))
+        XCTAssertEqual(rect(.fit, 125), rect(.fill))
+        XCTAssertEqual(rect(.fit, 0), rect(.fit))
+        XCTAssertEqual(rect(.stretch, 300), rect(.stretch, 200))
+    }
+
+    func testCroppedPointerAccountsForInvisibleEdges() {
+        let frame = TouchRect(x: 0, y: 0, width: 480, height: 640)
+        let crop = Display.Presentation(mode: .stretch, percent: 200)
+            .picture(contentWidth: 1280, contentHeight: 720, width: frame.width, height: frame.height)
+        var touches = TouchControls(targets: [TouchTarget(id: "mouse", kind: .pointer(view: frame), frame: frame)])
+        touches.setPicture(crop)
+        XCTAssertTrue(touches.began(1, at: TouchPoint(x: 0, y: 0), time: 0))
+        XCTAssertEqual(touches.takeOutput().events, [.place(x: 16384, y: 16384)])
+        touches.moved(1, at: frame.center, time: 0.1)
+        XCTAssertEqual(touches.takeOutput().events, [.place(x: 32768, y: 32768)])
+    }
 }

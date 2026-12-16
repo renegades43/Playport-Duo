@@ -3,7 +3,7 @@
 /// swap chain lands on the phone. A title runs landscape; the guest gets one
 /// mode with the panel's aspect (MADEIRA_SCREEN_W/H, which the runtime's
 /// virtual monitor, metrics and mode list follow), and whatever size the game
-/// then renders is aspect-fitted, so no aspect ratio is stretched.
+/// then renders is aspect-fitted by default.
 public enum Display {
     /// The guest's screen for a panel of `long` × `short` native pixels, from
     /// a screen spec: nil, "" or "native" gives the panel itself, "<rows>" (for
@@ -54,15 +54,42 @@ public enum Display {
         return guestSize(panelLong: w, panelShort: h, spec: fallback)
     }
 
-    /// The rectangle a picture of content size fills inside a view of
-    /// width × height when fitted without stretching and centred
-    /// (CAMetalLayer contentsGravity resizeAspect): x, y, width, height.
+    public enum Scaling: String, CaseIterable, Sendable {
+        case fit, fill, stretch
+    }
+
+    /// Placement of the entire guest texture, including cropped pixels. Both
+    /// touch paths use this unclipped rectangle. Zoom also covers titles that
+    /// draw their own black borders inside the texture.
+    public struct Presentation: Equatable, Sendable {
+        public let mode: Scaling
+        public let percent: Int
+        public var zoom: Double { Double(percent) / 100 }
+
+        public init(mode: Scaling = .fit, percent: Int = 100) {
+            self.mode = mode
+            self.percent = min(200, max(100, percent))
+        }
+
+        public func picture(contentWidth cw: Double, contentHeight ch: Double,
+                            width: Double, height: Double) -> TouchRect {
+            var w = width, h = height
+            if mode != .stretch, cw > 0, ch > 0, width > 0, height > 0 {
+                let x = width / cw, y = height / ch
+                let scale = mode == .fit ? min(x, y) : max(x, y)
+                w = cw * scale
+                h = ch * scale
+            }
+            w *= zoom
+            h *= zoom
+            return TouchRect(x: (width - w) / 2, y: (height - h) / 2, width: w, height: h)
+        }
+    }
+
     public static func aspectFit(contentWidth cw: Double, contentHeight ch: Double,
                                  width: Double, height: Double) -> (Double, Double, Double, Double) {
-        guard cw > 0, ch > 0, width > 0, height > 0 else { return (0, 0, width, height) }
-        let s = min(width / cw, height / ch)
-        let (fw, fh) = (cw * s, ch * s)
-        return ((width - fw) / 2, (height - fh) / 2, fw, fh)
+        let r = Presentation().picture(contentWidth: cw, contentHeight: ch, width: width, height: height)
+        return (r.x, r.y, r.width, r.height)
     }
 
     /// Unity's own screen switches, to append to a Unity title's arguments so
