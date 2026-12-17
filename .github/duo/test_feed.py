@@ -57,6 +57,17 @@ class FeedTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             assemble.listing(self.ipa, "0.6.0", "b"*40)
 
+    def test_companion_handoff(self):
+        source = Path("build/duo/loop/DuoLoop.swift").read_text()
+        client = Path("app/Sources/S1Probe/LocalDevVPN.swift").read_text()
+        self.assertIn('url.scheme == "duoloop"', source)
+        self.assertIn('"duoloop"', client)
+        self.assertIn('scheme=playport', source)
+        self.assertIn('scheme=playport', client)
+        info = plistlib.loads(Path("app/Info.plist").read_bytes())
+        self.assertTrue(any("playport" in row["CFBundleURLSchemes"] for row in info["CFBundleURLTypes"]))
+        self.assertIn("_remotepairing._tcp", info["NSBonjourServices"])
+
     def test_loop_package(self):
         for problem in ("", "profile", "extension", "scheme", "version"):
             with zipfile.ZipFile(self.ipa, "w") as z:

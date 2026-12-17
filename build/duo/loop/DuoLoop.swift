@@ -35,7 +35,7 @@ struct DuoLoop: App {
                     }
                     if !Task.isCancelled, UIApplication.shared.applicationState == .active,
                        let callback = URL(string: "playport://") {
-                        UIApplication.shared.open(callback)
+                        _ = await UIApplication.shared.open(callback, options: [:])
                     }
                 }
             }
