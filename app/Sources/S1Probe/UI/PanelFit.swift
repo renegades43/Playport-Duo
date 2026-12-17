@@ -15,6 +15,13 @@ struct PanelFit<Content: View>: View {
     let content: Content
 
     private var flexible: Bool {
+        // Full-page sheets can reflow independently of the page underneath.
+        if case .launchFailure = modal.content { return true }
+        if case .picker = modal.content { return true }
+        if modal.content == nil {
+            if nav.settings && !nav.settingsControllerMap { return true }
+            if nav.gamePanels.last == .options { return true }
+        }
         guard !nav.settings && nav.gamePanels.isEmpty && router.controller == nil else { return false }
         if let sheet = modal.content {
             switch sheet {

@@ -54,6 +54,7 @@ extension SettingsSection {
 }
 
 struct SettingsView: View {
+    @Environment(\.compactWindow) private var compact
     @ObservedObject private var navigation = AppNavigation.shared
     @ObservedObject private var focus = PadFocus.shared
     @State private var scrollPosition = ScrollPosition()
@@ -66,11 +67,14 @@ struct SettingsView: View {
         // A narrow page (an iPhone Duo's cover panel, UI/PanelFit.swift) keeps more of its
         // width for the section: a slimmer list and margins.
         let narrow = width > 0 && width < 760
-        HStack(alignment: .top, spacing: narrow ? 16 : 22) {
-            sidebar.frame(width: narrow ? 150 : 190)
+        let layout = compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                             : AnyLayout(HStackLayout(alignment: .top, spacing: narrow ? 16 : 22))
+        layout {
+            if compact { sectionStrip }
+            else { sidebar.frame(width: narrow ? 150 : 190) }
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .padding(.horizontal, narrow ? 20 : 44).padding(.top, 12)
+        .padding(.horizontal, compact ? 4 : (narrow ? 20 : 44)).padding(.top, compact ? 4 : 12)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // The height the shell offers, from the top: a sidebar a few points taller must
         // not push the shell's footer off its place.
@@ -90,6 +94,34 @@ struct SettingsView: View {
                 focus.ring(name == "gyro" ? "set:" + GyroDefaultsRows.id(.output) : name == "jitdump" ? "set:dev:jitDump" : s.navItem)
             }
             navigation.pageSection = nil
+        }
+    }
+
+    private var sectionStrip: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Settings").font(PP.display(26)).foregroundStyle(PP.text)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(SettingsSection.shown, id: \.self) { s in
+                            let on = navigation.settingsSection == s
+                            Text(s.title).font(.body.weight(.semibold)).fixedSize()
+                                .foregroundStyle(on ? PP.background : PP.soft)
+                                .padding(.horizontal, 14).frame(minHeight: 44)
+                                .background(on ? PP.text : PP.surface, in: Capsule())
+                                .padItem(s.navItem, hint: "Open", cornerRadius: 18) {
+                                    navigation.settingsSection = s
+                                    SettingsRing.enter()
+                                }
+                                .id(s.navItem)
+                        }
+                    }.padding(6)
+                }
+                .onChange(of: navigation.settingsSection, initial: true) { _, s in
+                    proxy.scrollTo(s.navItem, anchor: .center)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -262,10 +294,11 @@ enum SettingsImport {
 
 /// The grey line over a section's rows (SettingsGraphics.dc.html).
 struct SettingsNote: View {
+    @Environment(\.compactWindow) private var compact
     let text: String
 
     var body: some View {
-        Text(text).font(.system(size: 13)).foregroundStyle(PP.muted).lineSpacing(3)
+        Text(text).font(compact ? .subheadline : .system(size: 13)).foregroundStyle(PP.muted).lineSpacing(3)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 2).padding(.top, 12).padding(.bottom, 2)
     }

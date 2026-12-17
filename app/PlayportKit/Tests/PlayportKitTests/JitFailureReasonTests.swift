@@ -3,6 +3,33 @@ import XCTest
 @testable import PlayportKit
 
 final class JitFailureReasonTests: XCTestCase {
+    func testRouteAloneCannotSkipSetup() {
+        for status in ["not checked", "unreachable", "checking", "not ready"] {
+            XCTAssertFalse(JitConnection.canLaunch(status: status, age: 0, routed: true))
+        }
+        XCTAssertFalse(JitConnection.canLaunch(status: "ready", age: nil, routed: true))
+        XCTAssertFalse(JitConnection.canLaunch(status: "ready", age: 21, routed: true))
+        XCTAssertFalse(JitConnection.canLaunch(status: "ready", age: 1, routed: false))
+        XCTAssertTrue(JitConnection.canLaunch(status: "ready", age: 4, routed: true))
+    }
+
+    func testRetryOnlyTemporaryEndpointFailures() {
+        let delays = (0...5).compactMap { JitConnection.retryDelay(status: "unreachable", retries: $0, routed: true) }
+        XCTAssertEqual(delays, [1, 2])
+        XCTAssertNil(JitConnection.retryDelay(status: "unreachable", retries: 0, routed: false))
+        XCTAssertNil(JitConnection.retryDelay(status: "not ready", retries: 0, routed: true))
+        XCTAssertNil(JitConnection.retryDelay(status: "not checked", retries: 0, routed: true))
+    }
+
+    func testUnreachableAdviceDistinguishesRouteAndPermission() {
+        XCTAssertTrue(JitConnection.advice(routed: false, reason: nil).contains("Connect LocalDevVPN"))
+        XCTAssertTrue(JitConnection.advice(routed: true, reason: "Permission denied").contains("Local Network"))
+        let timeout = JitConnection.advice(routed: true, reason: "Timed out connecting to 10.7.0.1:49152.")
+        XCTAssertTrue(timeout.contains("timed out"))
+        XCTAssertFalse(timeout.contains("not connected"))
+        XCTAssertTrue(JitConnection.advice(routed: true, reason: "Connection refused").contains("refused"))
+    }
+
     private func reason(_ raw: String?, ran: Bool = true) -> JitFailureReason {
         JitFailureReason(raw: raw, helperDidNotRun: !ran)
     }

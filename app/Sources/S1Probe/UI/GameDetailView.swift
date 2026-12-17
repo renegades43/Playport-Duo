@@ -218,6 +218,16 @@ private struct GameDetailPage: View {
                 // The Controller page covers the whole page (ControllerMapping.dc.html).
                 ControllerMapView(target: .game(t.id), context: name)
                     .transition(.move(edge: .trailing))
+            } else if compactWindow, panel == .options, let t {
+                VStack(spacing: 0) {
+                    optionsPanel(t, g)
+                    Button("Close") { _ = navigation.back() }
+                        .font(.body.weight(.semibold)).foregroundStyle(PP.text)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(PP.raised, in: Capsule()).padding(.bottom, 18)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(PP.surface.ignoresSafeArea())
             } else if let panel {
                 Color(hex: 0x05070A).opacity(0.72).ignoresSafeArea()
                     .contentShape(Rectangle())
@@ -1018,7 +1028,7 @@ private struct GameDetailPage: View {
                 }
             }
         }
-        .padding(.top, 18).padding(.leading, 20).padding(.trailing, 28)
+        .padding(.top, 18).padding(.leading, compactWindow ? 4 : 20).padding(.trailing, compactWindow ? 4 : 28)
     }
 
     private var context: String { name }

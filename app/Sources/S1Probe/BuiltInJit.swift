@@ -427,6 +427,14 @@ final class BuiltInJitStatus: ObservableObject {
     @Published private(set) var failureReason: JitFailureReason?
     @Published private(set) var busy = false
     private var checkedThisLaunch = false
+    private var verifiedAt: Date?
+
+    var recentlyVerified: Bool {
+        !busy && JitConnection.canLaunch(status: status, age: verifiedAt.map { Date().timeIntervalSince($0) },
+                                         routed: LocalDevVPN.tunnelUp)
+    }
+
+    func invalidateReadiness() { verifiedAt = nil }
 
     /// Once per launch, when a pairing file is present: mounts the DDI early, so
     /// a title's enable does not wait for the download.
@@ -450,6 +458,7 @@ final class BuiltInJitStatus: ObservableObject {
                 let s = BuiltInJitStatus.shared
                 let wasCancelled = cancelled?.withLock { $0 } ?? false
                 s.status = wasCancelled ? "not checked" : status
+                s.verifiedAt = s.status == "ready" ? Date() : nil
                 s.readiness = wasCancelled ? "not checked" : status == "ready" ? "ready (TXM \(txm))" : status
                 s.detail = wasCancelled ? nil : reason
                 if status == "not ready", !wasCancelled {

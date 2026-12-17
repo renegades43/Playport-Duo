@@ -57,7 +57,7 @@ struct SetupCheckSettings: View {
                         value: router.controller == nil ? "Optional" : "Ready")
         jitRows
         PadRow(id: "set:setup:vpn", title: "LocalDevVPN", subtitle: "JIT reaches this phone through it",
-               value: tunnelUp.map { $0 ? "Connected" : "Not connected" } ?? "Checking…", accessory: .chevron,
+               value: tunnelUp.map { $0 ? "Route active" : "No route" } ?? "Checking…", accessory: .chevron,
                hint: "Connect") {
             LocalDevVPN.connect { outcome in
                 if outcome != .notInstalled, builtIn.pairingFile { builtIn.check() }
@@ -136,6 +136,15 @@ struct SetupCheckSettings: View {
         if builtIn.pairingFile, !builtIn.busy, builtIn.status != "ready" {
             PadRow(id: "set:setup:check", title: "Check again", hint: "Check") { builtIn.check() }
         }
+        if builtIn.pairingFile, !builtIn.busy, builtIn.status == "unreachable", LocalDevVPN.tunnelUp {
+            PadRow(id: "set:setup:restartVPN", title: "Restart LocalDevVPN",
+                   subtitle: "Turn the VPN off and back on, then check JIT again", subtitleLines: nil, hint: "Restart") {
+                LocalDevVPN.restart { outcome in
+                    state.readTunnel()
+                    if outcome == .connected { builtIn.check() }
+                }
+            }
+        }
         if builtIn.pairingFile, !builtIn.busy, builtIn.status == "not ready" {
             PadRow(id: "set:setup:ddi", title: "Download the disk image again", hint: "Download") { builtIn.resetDDI() }
         }
@@ -159,7 +168,7 @@ struct SetupCheckSettings: View {
         if builtIn.detail?.hasPrefix("import failed") ?? false { return "That file is not a pairing file." }
         guard builtIn.pairingFile, !builtIn.busy else { return "Games need it to run fast" }
         switch builtIn.status {
-        case "unreachable": return "LocalDevVPN is not connected. Playport turns it on when you press Play."
+        case "unreachable": return JitConnection.advice(routed: LocalDevVPN.tunnelUp, reason: builtIn.detail)
         case "not ready":
             return (builtIn.failureReason?.message ?? "Playport could not prepare the phone.") + " Check again."
         default: return "Games need it to run fast"

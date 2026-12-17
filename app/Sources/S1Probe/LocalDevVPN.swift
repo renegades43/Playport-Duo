@@ -28,7 +28,7 @@ enum LocalDevVPN {
     enum Outcome: Equatable {
         /// Back within a minute, with the tunnel up.
         case connected
-        /// Back within a minute, the tunnel still down after 3 s.
+        /// Back within a minute, the tunnel still down after a bounded wait.
         case notConnected
         /// LocalDevVPN did not open; its App Store page did.
         case notInstalled
@@ -41,56 +41,80 @@ enum LocalDevVPN {
     private static let lateAfter: TimeInterval = 60
 
     private struct Pending: Sendable {
-        let asked: Date
+        let id = UUID()
+        let asked = Date()
+        let stopping: Bool
         var leftFront = false
         let then: @MainActor (Outcome) -> Void
     }
     private static var pending: Pending?
+    private static var settling: Task<Void, Never>?
 
     nonisolated static func log(_ line: String) { WineHostRuntime.appendLog("vpn: " + line) }
 
-    /// Opens LocalDevVPN to connect its tunnel. `then` runs once Playport is in
-    /// front again, or at once with `.notInstalled`. A second call while one
-    /// waits replaces it.
     static func connect(then: @escaping @MainActor (Outcome) -> Void) {
-        log("tunnel down: opening LocalDevVPN to connect it")
-        pending = Pending(asked: Date(), then: then)
+        request(stopping: false, then: then)
+    }
+
+    /// Only called by the explicit Restart button. Enabling an already
+    /// connected LocalDevVPN is a no-op even when its tunnel has gone stale.
+    static func restart(then: @escaping @MainActor (Outcome) -> Void) {
+        request(stopping: tunnelUp, then: then)
+    }
+
+    private static func request(stopping: Bool, then: @escaping @MainActor (Outcome) -> Void) {
+        guard pending == nil else { then(.notConnected); return }
+        let request = Pending(stopping: stopping, then: then)
+        pending = request
+        let url = stopping ? URL(string: "localdevvpn://disable?scheme=playport")! : enable
         Task {
-            guard !(await UIApplication.shared.open(enable, options: [:])) else { return }
-            log("LocalDevVPN did not open (not installed?): opening its App Store page")
-            pending = nil
-            _ = await UIApplication.shared.open(appStore, options: [:])
-            then(.notInstalled)
+            let opened = await UIApplication.shared.open(url, options: [:])
+            guard pending?.id == request.id else { return }
+            if !opened {
+                pending = nil
+                if !stopping { _ = await UIApplication.shared.open(appStore, options: [:]) }
+                then(.notInstalled)
+                return
+            }
+            // A split window may stay active throughout the switch.
+            try? await Task.sleep(for: .seconds(2))
+            guard pending?.id == request.id else { return }
+            settle()
         }
     }
 
-    /// RootView, on each scene phase: a return to the front after the switch
-    /// to LocalDevVPN delivers the outcome.
     static func scenePhaseChanged(_ phase: ScenePhase) {
-        guard var p = pending else { return }
+        guard pending != nil else { return }
         switch phase {
-        case .background:
-            p.leftFront = true
-            pending = p
-        case .active where p.leftFront:
+        case .background, .inactive:
+            pending?.leftFront = true
+            settling?.cancel()
+            settling = nil
+        case .active where pending?.leftFront == true: settle()
+        default: break
+        }
+    }
+
+    private static func settle() {
+        guard let request = pending, settling == nil,
+              UIApplication.shared.applicationState == .active else { return }
+        settling = Task {
+            for _ in 0..<24 {
+                guard !Task.isCancelled, pending?.id == request.id else { return }
+                if tunnelUp != request.stopping { break }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            guard !Task.isCancelled, pending?.id == request.id else { return }
+            settling = nil
+            guard UIApplication.shared.applicationState == .active else { return }
             pending = nil
-            let away = Date().timeIntervalSince(p.asked)
-            if away > lateAfter {
-                log(String(format: "back after %.0f s", away))
-                p.then(.late)
-                return
+            if Date().timeIntervalSince(request.asked) > lateAfter {
+                request.then(.late)
+            } else if request.stopping {
+                connect(then: request.then)
+            } else {
+                request.then(tunnelUp ? .connected : .notConnected)
             }
-            Task {
-                var up = tunnelUp
-                for _ in 0..<12 where !up {
-                    try? await Task.sleep(for: .milliseconds(250))
-                    up = tunnelUp
-                }
-                log(String(format: "back after %.1f s, tunnel ", Date().timeIntervalSince(p.asked)) + (up ? "up" : "still down"))
-                p.then(up ? .connected : .notConnected)
-            }
-        default:
-            break
         }
     }
 

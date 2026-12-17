@@ -68,3 +68,29 @@ public enum JitFailureReason: Equatable, Sendable {
 
     public static let helperMissingMessage = "The JIT helper is missing: reinstall Playport and keep its app extensions."
 }
+
+/// A route through a VPN alone cannot establish that the helper reached
+/// the phone's debugging service. Only retry its pre-attach reachability check.
+public enum JitConnection {
+    public static func canLaunch(status: String, age: TimeInterval?, routed: Bool) -> Bool {
+        guard let age else { return false }
+        return routed && status == "ready" && (0...20).contains(age)
+    }
+
+    public static func retryDelay(status: String, retries: Int, routed: Bool) -> Int? {
+        guard status == "unreachable", routed, (0..<2).contains(retries) else { return nil }
+        return retries + 1
+    }
+
+    public static func advice(routed: Bool, reason: String?) -> String {
+        guard routed else { return "There’s no VPN route to the phone. Connect LocalDevVPN and try again." }
+        let text = (reason ?? "").lowercased()
+        if text.contains("permission denied") || text.contains("not permitted") || text.contains("policy denied") {
+            return "Access to the phone was denied. Allow Local Network for Playport in iOS Settings and try again."
+        }
+        let problem = text.contains("timed out") ? "The debugging service timed out." :
+            text.contains("refused") ? "The debugging service refused the connection." :
+            "The debugging service did not answer."
+        return "A VPN route is active. " + problem + " Check Playport’s Local Network permission and LocalDevVPN’s default peer (10.7.0.1)."
+    }
+}

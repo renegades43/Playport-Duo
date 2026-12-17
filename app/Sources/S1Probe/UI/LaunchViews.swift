@@ -68,7 +68,7 @@ struct LaunchScreen: View {
                                 Text(LaunchFix.slowJit(tunnelUp: LocalDevVPN.tunnelUp))
                             }
                         }
-                        .frame(width: 420)
+                        .frame(maxWidth: 420).padding(.horizontal, 16)
                     }
                 }
                 .padding(.top, slow ? 0 : 20)
@@ -120,7 +120,7 @@ enum LaunchFix {
             } else if method == .stikDebug {
                 "JIT did not arrive. Check that StikDebug is installed and set up, then try again."
             } else {
-                "JIT did not arrive. Keep Playport in front while the game starts, then try again."
+                "Try again to check the connection before starting the game."
             }
         case .runtime: "Try again. If it fails again, restart the iPhone."
         case .prerequisites, .game, .drawing: "Try again. If it fails again, check the game's files in its options."
@@ -311,9 +311,9 @@ struct LaunchSteps<Detail: View>: View {
                     }
                     .frame(width: 18)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(LaunchProgress.stepName(s)).font(.system(size: 14, weight: .semibold))
+                        Text(LaunchProgress.stepName(s)).font(.body.weight(.semibold))
                             .foregroundStyle(s > at ? PP.muted : PP.text)
-                        if s == at { detail().font(.system(size: 12)).foregroundStyle(PP.soft).fixedSize(horizontal: false, vertical: true) }
+                        if s == at { detail().font(.subheadline).foregroundStyle(PP.soft).fixedSize(horizontal: false, vertical: true) }
                     }
                     Spacer(minLength: 0)
                 }
@@ -355,6 +355,7 @@ final class LaunchFailureSession: ObservableObject {
 
     func retry() {
         guard let id = message.titleID else { return close() }
+        if message.step == .jit || message.step == .preparing { BuiltInJitStatus.shared.invalidateReadiness() }
         close()
         Task {
             if (try? await LibraryModel.shared.play(id)) != true, !TitleLaunch.shared.running, !PadModal.shared.isUp {
@@ -377,35 +378,40 @@ final class LaunchFailureSession: ObservableObject {
 struct LaunchFailureView: View {
     @ObservedObject var session: LaunchFailureSession
 
+    @Environment(\.compactWindow) private var compact
+
     var body: some View {
         let m = session.message
         let jitGuidance = JitMethod.debuggerFailure(in: m.text)
-        ZStack {
-            VStack(spacing: 14) {
-                Text(m.title).font(PP.display(30)).multilineTextAlignment(.center).lineLimit(2)
-                LaunchSteps(current: m.step ?? .jit, failed: m.step ?? .jit, dependencies: m.installedDependencies == true) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(jitGuidance ?? m.text)
-                        if jitGuidance == nil {
-                            Text(LaunchFix.failed(m.step ?? .jit, tunnelUp: session.tunnelUp)).foregroundStyle(PP.accent)
+        let actions = compact ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 18))
+        VStack(spacing: 8) {
+            GeometryReader { geo in
+                ScrollView {
+                    VStack(spacing: 14) {
+                        Text(m.title).font(PP.display(compact ? 25 : 30))
+                            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        LaunchSteps(current: m.step ?? .jit, failed: m.step ?? .jit, dependencies: m.installedDependencies == true) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(jitGuidance ?? m.text)
+                                if jitGuidance == nil {
+                                    Text(LaunchFix.failed(m.step ?? .jit, tunnelUp: session.tunnelUp)).foregroundStyle(PP.accent)
+                                }
+                            }
                         }
+                        .frame(maxWidth: 460)
                     }
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height)
                 }
-                .frame(width: 460)
             }
-            .padding(.bottom, 20)
-            VStack {
-                Spacer()
-                HStack(spacing: 18) {
-                    Spacer()
-                    if m.titleID != nil { PadModalHint(button: .a, label: "Try again") { session.press(.a) } }
-                    if session.offersVPN { PadModalHint(button: .y, label: "Turn on LocalDevVPN") { session.press(.y) } }
-                    PadModalHint(button: .b, label: "Back") { session.press(.b) }
-                }
-                .padding(.horizontal, 36)
-                .frame(height: 36)
+            actions {
+                if !compact { Spacer() }
+                if m.titleID != nil { action(.a, "Try again") }
+                if session.offersVPN { action(.y, "Turn on LocalDevVPN") }
+                action(.b, "Back")
             }
+            .padding(.bottom, compact ? 22 : 4)
         }
+        .padding(.horizontal, compact ? 6 : 36)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             // The dimmed game art is a background, not a ZStack child: as a child
@@ -421,6 +427,22 @@ struct LaunchFailureView: View {
         }
         .foregroundStyle(PP.text)
         .accessibilityIdentifier("launch-failure")
+    }
+
+    private func action(_ button: NavButton, _ label: String) -> some View {
+        Button { session.press(button) } label: {
+            HStack(spacing: 8) {
+                PadGlyph(button: button)
+                Text(label).font(.body.weight(.semibold))
+            }
+            .padding(.horizontal, 14)
+            .frame(maxWidth: compact ? .infinity : nil, minHeight: 46)
+            .foregroundStyle(button == .a ? PP.background : PP.text)
+            .background(button == .a ? PP.accent : PP.raised, in: Capsule())
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("hint-\(button.rawValue)")
     }
 }
 
@@ -497,7 +519,13 @@ struct LaunchMessage: Codable, Equatable, Identifiable {
             #if PLAYPORT_RELEASE
             // The helper's raw reason is in the log; the player gets what to do.
             if why.contains("no pairing file") { return "Import a pairing file in Settings, then try again." }
-            return "JIT could not be set up. Check that LocalDevVPN is connected, then try again."
+            if why.contains("get-task-allow") { return "Sign Playport with a development profile that allows debugging." }
+            if why.contains("helper extension is not") { return JitFailureReason.helperMissingMessage }
+            let reason = JitFailureReason(raw: String(why), helperDidNotRun: false)
+            if case .other = reason {
+                return "Game debugging failed. Open Settings → Setup check for the JIT status."
+            }
+            return reason.message
             #else
             return why.hasPrefix("wine_host_jit_pool_acquire")
                 ? "JIT did not arrive in time (\(why)). Check that LocalDevVPN is connected, then try again."

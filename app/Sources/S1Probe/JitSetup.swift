@@ -26,10 +26,12 @@ final class JitSetup: ObservableObject {
     private var preparation: Task<Void, Never>?
     private var dismissing = false
     private var replacementConflict = false
+    private var retries = 0
+    private var retryTask: Task<Void, Never>?
+    @Published private(set) var offersRestart = false
 
 
-    /// Same entry for the game button and driver. Existing credentials with an
-    /// active VPN do not require another sheet/check before each ordinary Play.
+    /// Only reuse a recent successful helper check, never a route alone.
     var isActive: Bool { presented || visible || dismissing }
 
     func ensureReady() async -> Bool {
@@ -44,7 +46,8 @@ final class JitSetup: ObservableObject {
         // JIT from another app (JitMethod): that app has its own pairing and tunnel.
         guard JitProvider.method.usesPairing else { return true }
         do {
-            if try BuiltInJit.storedPairingData() != nil, LocalDevVPN.tunnelUp { return true }
+            if try BuiltInJit.storedPairingData() != nil, BuiltInJit.hasGetTaskAllow,
+               BuiltInJit.helperBundled, BuiltInJitStatus.shared.recentlyVerified { return true }
         } catch { /* Present a recoverable Keychain error, not an automatic replacement. */ }
         return await withCheckedContinuation { continuation in
             waiter = continuation
@@ -59,6 +62,8 @@ final class JitSetup: ObservableObject {
         preparation = nil
         generation += 1
         cancellation = OSAllocatedUnfairLock(initialState: false)
+        retries = 0
+        offersRestart = false
         self.repair = repair
         original = nil
         candidate = nil
@@ -111,26 +116,39 @@ final class JitSetup: ObservableObject {
             }
         case .vpn:
             if LocalDevVPN.tunnelUp { checkReadiness(); return }
-            phase = .connectingVPN
-            message = "Connecting LocalDevVPN… Allow its VPN configuration if iOS asks."
-            let id = generation
-            LocalDevVPN.connect { outcome in
-                guard id == self.generation, self.presented else { return }
-                switch outcome {
-                case .connected:
-                    self.phase = .vpn
-                    self.advance()
-                case .notInstalled:
-                    self.fail("Install LocalDevVPN from the App Store page, open it once to allow its VPN, then return and tap Continue.")
-                case .notConnected:
-                    self.fail("LocalDevVPN is not connected. Open it and allow its VPN configuration, then tap Continue.")
-                case .late:
-                    self.fail("Welcome back. Tap Continue to finish setting up game debugging.")
-                }
-            }
+            connectVPN(restart: false)
         case .ready: finishPresentation()
         default: break
         }
+    }
+
+    func restartVPN() {
+        guard phase == .failed, presented, offersRestart else { return }
+        retries = 0
+        connectVPN(restart: true)
+    }
+
+    private func connectVPN(restart: Bool) {
+        offersRestart = false
+        phase = .connectingVPN
+        message = restart ? "Restarting LocalDevVPN…" : "Connecting LocalDevVPN… Allow its VPN configuration if iOS asks."
+        let id = generation
+        let completion: @MainActor (LocalDevVPN.Outcome) -> Void = { outcome in
+            guard id == self.generation, self.presented else { return }
+            switch outcome {
+            case .connected:
+                self.phase = .vpn
+                self.advance()
+            case .notInstalled:
+                self.fail("Open LocalDevVPN once to allow its VPN configuration, then return and tap Continue.")
+            case .notConnected:
+                self.fail("The VPN route is missing. Check the LocalDevVPN configuration and tap Continue.")
+            case .late:
+                self.fail("Tap Continue to finish setting up game debugging.")
+            }
+        }
+        if restart { LocalDevVPN.restart(then: completion) }
+        else { LocalDevVPN.connect(then: completion) }
     }
 
     private func checkReadiness() {
@@ -150,8 +168,21 @@ final class JitSetup: ObservableObject {
         BuiltInJitStatus.shared.check(pairingFile: candidate, cancelled: cancellation) { status in
             guard id == self.generation, self.presented else { return }
             guard status == "ready" else {
+                let routed = LocalDevVPN.tunnelUp
+                if let seconds = JitConnection.retryDelay(status: status, retries: self.retries, routed: routed) {
+                    self.retries += 1
+                    self.message = "Waiting for the debugging service… Retry \(self.retries) of 2."
+                    self.retryTask = Task {
+                        try? await Task.sleep(for: .seconds(seconds))
+                        guard !Task.isCancelled, id == self.generation, self.presented else { return }
+                        self.phase = .vpn
+                        self.advance()
+                    }
+                    return
+                }
+                self.offersRestart = status == "unreachable" && routed
                 self.fail(status == "unreachable"
-                    ? "LocalDevVPN could not be reached. Connect it, then tap Continue."
+                    ? JitConnection.advice(routed: routed, reason: BuiltInJitStatus.shared.detail)
                     : (BuiltInJitStatus.shared.failureReason?.message ?? "Game debugging could not be prepared.")
                         + " Tap Continue to try again.")
                 return
@@ -192,6 +223,8 @@ final class JitSetup: ObservableObject {
 
     func retry() {
         guard presented, phase == .failed else { return }
+        retries = 0
+        offersRestart = false
         if replacementConflict {
             replacementConflict = false
             original = nil
@@ -205,6 +238,8 @@ final class JitSetup: ObservableObject {
     private func fail(_ text: String) { phase = .failed; message = text }
 
     func cancel() {
+        retryTask?.cancel()
+        retryTask = nil
         preparation?.cancel()
         preparation = nil
         generation += 1
@@ -267,7 +302,13 @@ struct JitSetupSheet: View {
                         Text(setup.message)
                     }
                     if setup.phase == .failed {
-                        Button("Continue") { setup.retry() }.buttonStyle(.borderedProminent)
+                        if setup.offersRestart {
+                            Button("Restart LocalDevVPN") { setup.restartVPN() }
+                                .buttonStyle(.borderedProminent).controlSize(.large)
+                            Text("This turns LocalDevVPN off and back on, then checks JIT again. Your pairing stays on this phone.")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Button("Continue") { setup.retry() }.buttonStyle(.bordered).controlSize(.large)
                         Button("Playport permissions in iOS Settings") {
                             UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
                         }

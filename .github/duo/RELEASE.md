@@ -1,10 +1,16 @@
 Community build of [Playport](https://github.com/playportdev/playport) for both Duo displays with touch controls, controller switching and offline compatibility reports.
 
+### Folded layout and game debugging
+
+Settings and game options use the width of the cover screen. Launch errors wrap and scroll above the buttons.
+
+Built-in JIT checks that the debugging service responds before starting a game. If it times out with a VPN route active, use **Restart LocalDevVPN** in the setup sheet or Settings → Setup check. This turns LocalDevVPN off and back on without replacing your pairing. Keep Playport in front when you return.
+
 ### Display controls
 
 Tap the game with three fingers or hold Home on a controller, then choose **Display**. Fit keeps the picture proportional. Fill crops the edges. Stretch lets you set width and height separately. Zoom removes extra borders inside the game image. Reset returns to Fit at 100%. Each game saves its own settings under Options → Graphics.
 
-Duo 0.5.1 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is one higher than the corresponding upstream release.
+Duo 0.5.2 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is two higher than the corresponding upstream release.
 
 ### Feather
 

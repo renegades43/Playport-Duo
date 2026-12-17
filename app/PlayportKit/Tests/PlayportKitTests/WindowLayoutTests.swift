@@ -12,6 +12,16 @@ final class WindowLayoutTests: XCTestCase {
         XCTAssertFalse(WindowLayout(width: 610, height: 426, flexible: true).compact)
     }
 
+    func testFoldedPortraitKeepsTextAtNativeSize() {
+        for (w, h) in [(312.0, 412.0), (312, 459), (352, 512), (429, 635)] {
+            let cover = WindowLayout(width: w, height: h, flexible: true)
+            XCTAssertTrue(cover.compact)
+            XCTAssertEqual(cover.scale, 1)
+        }
+        XCTAssertFalse(WindowLayout(width: 512, height: 352, flexible: true).compact)
+        XCTAssertFalse(WindowLayout(width: 312, height: 412, flexible: false).compact)
+    }
+
     func testHalfDuoReflowsAtNativeSize() {
         let half = WindowLayout(width: 429, height: 635, flexible: true)
         XCTAssertTrue(half.compact)

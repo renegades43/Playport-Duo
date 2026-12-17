@@ -68,6 +68,7 @@ final class PadPickerSession: ObservableObject {
 }
 
 struct PadPickerPanel: View {
+    @Environment(\.compactWindow) private var compact
     @ObservedObject var session: PadPickerSession
 
     var body: some View {
@@ -76,18 +77,30 @@ struct PadPickerPanel: View {
             Color(hex: 0x05070A).opacity(0.72).ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { session.press(.b) }
-            HStack(spacing: 0) {
-                VStack {
-                    Spacer()
-                    HStack(spacing: 18) {
-                        PadModalHint(button: .a, label: "Choose") { session.press(.a) }
-                        PadModalHint(button: .b, label: "Back") { session.press(.b) }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.leading, 36)
-                    .frame(height: 36)
+            if compact {
+                VStack(spacing: 4) {
+                    panel
+                    Button("Back") { session.press(.b) }
+                        .font(.body.weight(.semibold)).foregroundStyle(PP.text)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(PP.raised, in: Capsule())
                 }
-                panel.frame(width: 410)
+                .padding(.bottom, 16)
+                .background(PP.surface.ignoresSafeArea())
+            } else {
+                HStack(spacing: 0) {
+                    VStack {
+                        Spacer()
+                        HStack(spacing: 18) {
+                            PadModalHint(button: .a, label: "Choose") { session.press(.a) }
+                            PadModalHint(button: .b, label: "Back") { session.press(.b) }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.leading, 36)
+                        .frame(height: 36)
+                    }
+                    panel.frame(width: 410)
+                }
             }
         }
         .accessibilityIdentifier("pad-picker")
@@ -124,7 +137,7 @@ struct PadPickerPanel: View {
                 .onAppear { proxy.scrollTo(session.cursor) }
             }
         }
-        .padding(.top, 18).padding(.leading, 20).padding(.trailing, 28)
+        .padding(.top, 18).padding(.leading, compact ? 4 : 20).padding(.trailing, compact ? 4 : 28)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(PP.surface.ignoresSafeArea())
         .overlay(alignment: .leading) { Rectangle().fill(PP.line).frame(width: 1).ignoresSafeArea() }
@@ -138,15 +151,24 @@ struct PadPickerPanel: View {
                 .strokeBorder(on ? (current ? PP.background : Color(hex: 0x3A4452)) : (current ? PP.accent : Color(hex: 0x4A5667)),
                               lineWidth: current ? 5 : 2)
                 .frame(width: 16, height: 16)
-            Text(o.label).font(.system(size: 15, weight: .medium))
-            Spacer(minLength: 8)
-            if let d = o.detail {
-                Text(d).font(.system(size: 12)).foregroundStyle(on ? Color(hex: 0x3A4452) : PP.muted).lineLimit(1)
+            if compact {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(o.label).font(.body.weight(.medium))
+                    if let d = o.detail { Text(d).font(.subheadline).foregroundStyle(on ? Color(hex: 0x3A4452) : PP.soft) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true).padding(.vertical, 8)
+            } else {
+                Text(o.label).font(.system(size: 15, weight: .medium))
+                Spacer(minLength: 8)
+                if let d = o.detail {
+                    Text(d).font(.system(size: 12)).foregroundStyle(on ? Color(hex: 0x3A4452) : PP.muted).lineLimit(1)
+                }
             }
         }
         .foregroundStyle(on ? PP.background : PP.text)
         .padding(.horizontal, 14)
-        .frame(height: 42)
+        .frame(minHeight: compact ? 48 : 42)
         .background(on ? PP.text : .clear, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
         .accessibilityIdentifier("option-\(o.id)")

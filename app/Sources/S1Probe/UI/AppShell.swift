@@ -28,6 +28,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct AppShell: View {
+    @Environment(\.compactWindow) private var compactWindow
     @Environment(\.usesGamepad) private var usesGamepad
     typealias Page = AppNavigation.Page
 
@@ -82,7 +83,7 @@ struct AppShell: View {
         // Under a game page's panel the footer sits at the left, beside it (GameOptions.dc.html).
         .overlay(alignment: .bottomLeading) {
             // A picker over it draws its own there.
-            if panelUp, !modal.isUp, !layoutEditor.isUp(.gameOptions) {
+            if panelUp, !compactWindow, !modal.isUp, !layoutEditor.isUp(.gameOptions) {
                 PadFooter(hints: hints, leading: true).frame(maxWidth: .infinity).padding(.trailing, 410)
                     .padding(.bottom, Self.footerBottom)
             }

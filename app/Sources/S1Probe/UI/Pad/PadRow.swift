@@ -26,6 +26,7 @@ enum PadRowAccessory: Equatable {
 }
 
 struct PadRow: View {
+    @Environment(\.compactWindow) private var compact
     @Environment(\.usesGamepad) private var usesGamepad
     let id: String
     let title: String
@@ -51,11 +52,11 @@ struct PadRow: View {
 
     var body: some View {
         let selected = usesGamepad && style == .plain && focus.focused == id
-        PadRowBody(title: title, subtitle: subtitle, subtitleLines: subtitleLines, style: style, destructive: destructive, selected: selected) {
+        PadRowBody(title: title, subtitle: subtitle, subtitleLines: subtitleLines, style: style, destructive: destructive, selected: selected, stacked: compact && value != nil) {
             HStack(spacing: 6) {
                 if changed { Circle().fill(PP.accent).frame(width: 7, height: 7) }
                 if let value {
-                    Text(value).lineLimit(1)
+                    Text(value).lineLimit(compact ? 3 : 1).multilineTextAlignment(.trailing)
                 }
                 switch accessory {
                 case .none: EmptyView()
@@ -63,7 +64,7 @@ struct PadRow: View {
                 case .toggle(let on): PadSwitch(on: on)
                 }
             }
-            .font(.system(size: 13)).foregroundStyle(selected ? Color(hex: 0x3A4452) : PP.muted)
+            .font(compact ? .subheadline : .system(size: 13)).foregroundStyle(selected ? Color(hex: 0x3A4452) : PP.muted)
         }
         .padItem(id, hint: hint, cornerRadius: 10, adjust: adjust, reset: reset, ring: style != .plain, action: action)
     }
@@ -71,6 +72,7 @@ struct PadRow: View {
 
 /// A row's frame and title; `trailing` is its right side.
 struct PadRowBody<Trailing: View>: View {
+    @Environment(\.compactWindow) private var compact
     let title: String
     var subtitle: String?
     var subtitleLines: Int? = 1
@@ -78,26 +80,30 @@ struct PadRowBody<Trailing: View>: View {
     var destructive = false
     /// A plain row with the focus on it: filled light, its text dark.
     var selected = false
+    var stacked = false
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 15, weight: .medium)).lineLimit(1)
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                             : AnyLayout(HStackLayout(spacing: compact ? 6 : 12))
+        layout {
+            VStack(alignment: .leading, spacing: compact ? 4 : 1) {
+                Text(title).font(compact ? .body.weight(.medium) : .system(size: 15, weight: .medium))
+                    .lineLimit(compact ? nil : 1)
                     .foregroundStyle(selected ? (destructive ? Color(hex: 0xB0301E) : PP.background)
                                      : destructive ? Color(hex: 0xFF9A8A) : PP.text)
                 if let subtitle {
-                    Text(subtitle).font(.system(size: 12)).lineLimit(subtitleLines)
-                        .fixedSize(horizontal: false, vertical: subtitleLines == nil)
+                    Text(subtitle).font(compact ? .subheadline : .system(size: 12)).lineLimit(compact ? nil : subtitleLines)
+                        .fixedSize(horizontal: false, vertical: compact || subtitleLines == nil)
                         .foregroundStyle(selected ? Color(hex: 0x3A4452) : PP.muted)
                 }
             }
-            Spacer(minLength: 8)
+            if !stacked { Spacer(minLength: compact ? 0 : 8) }
             trailing()
         }
         .padding(.horizontal, 14).padding(.vertical, style == .card ? 6 : 0)
-        .frame(minHeight: style == .card ? 46 : 38)
-        .frame(maxWidth: .infinity)
+        .frame(minHeight: compact ? 48 : (style == .card ? 46 : 38))
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(selected ? PP.text : style == .card ? PP.surface : .clear, in: RoundedRectangle(cornerRadius: 10))
     }
 }

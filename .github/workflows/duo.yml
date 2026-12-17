@@ -35,10 +35,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          base=9346a10aca889acc9b4e92e8fa649d72314563ad
+          base=e02cbe2b7955b6613118e0e2531e179586bbbcac
           if git merge-base --is-ancestor "$base" HEAD &&
-            git diff --quiet "$base" HEAD -- . ':(exclude)app/Sources/S1Probe/UI/**/*.swift' ':(exclude)app/Sources/S1Probe/UI/*.swift' ':(exclude)app/Sources/S1Probe/PlayportApp.swift' ':(exclude)app/Sources/S1Probe/VirtualGamepad.swift' ':(exclude)app/Sources/S1Probe/HostIO.swift' ':(exclude)app/Info.plist' ':(exclude)app/Xcode/project.yml' ':(exclude)site/compatibility/games.json' ':(exclude)app/Sources/S1Probe/Panel.swift' ':(exclude)app/Sources/S1Probe/TitleScreen.swift' ':(exclude)app/HostIOKit/**/*.swift' ':(exclude)app/PlayportKit/**/*.swift' ':(exclude).github/workflows/duo.yml' ':(exclude)tools/tests/test_release_ci.py' &&
-            [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16610193304" --jq 'select(.expired == false) | .workflow_run.head_sha' 2>/dev/null)" == "$base" ]]; then
+            git diff --quiet "$base" HEAD -- . ':(exclude)app/Sources/S1Probe/UI/**/*.swift' ':(exclude)app/Sources/S1Probe/UI/*.swift' ':(exclude)app/Sources/S1Probe/PlayportApp.swift' ':(exclude)app/Sources/S1Probe/VirtualGamepad.swift' ':(exclude)app/Sources/S1Probe/HostIO.swift' ':(exclude)app/Info.plist' ':(exclude)app/Xcode/project.yml' ':(exclude)site/compatibility/games.json' ':(exclude)app/Sources/S1Probe/Panel.swift' ':(exclude)app/Sources/S1Probe/TitleScreen.swift' ':(exclude)app/HostIOKit/**/*.swift' ':(exclude)app/PlayportKit/**/*.swift' ':(exclude).github/workflows/duo.yml' ':(exclude)tools/tests/test_release_ci.py' ':(exclude)app/Sources/S1Probe/JitSetup.swift' ':(exclude)app/Sources/S1Probe/LocalDevVPN.swift' ':(exclude)app/Sources/S1Probe/BuiltInJit.swift' ':(exclude).github/duo/RELEASE.md' ':(exclude).github/duo/test_feed.py' ':(exclude).github/duo/assemble.py' ':(exclude)build/duo/version.py' &&
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17065541302" --jq 'select(.expired == false) | .workflow_run.head_sha' 2>/dev/null)" == "$base" ]]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
   tests:
@@ -53,7 +53,7 @@ jobs:
       - name: Run Swift controls and menu tests
         run: |
           source build/duo/xcode.sh
-          swift test --package-path app/PlayportKit --filter 'QuickMenuTests|SettingsModelTests|PadLayoutTests|SetupChecklistTests|PadKeyboardTests|ControlsSettingsTests|WindowLayoutTests|DownloadQueueTests|GameCompatibilityTests|LibraryListTests'
+          swift test --package-path app/PlayportKit --filter 'QuickMenuTests|JitFailureReasonTests|SettingsModelTests|PadLayoutTests|SetupChecklistTests|PadKeyboardTests|ControlsSettingsTests|WindowLayoutTests|DownloadQueueTests|GameCompatibilityTests|LibraryListTests'
           swift test --package-path app/HostIOKit --filter 'PadTests|InputMixerTests|GuestPadGateTests|DisplayTests|LifecycleTests|TouchPointerTests|PointerTests|DuoViewportTests'
       - name: Prepare encrypted SDK for this build
         if: needs.inputs-check.outputs.reuse != 'true'
@@ -115,8 +115,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16610193304/zip" > "$RUNNER_TEMP/runtime.zip"
-          echo "6c5fc43aff39c169a88a9ef4a38084a5ae1655dd87a9f4b337605c791abe6623  $RUNNER_TEMP/runtime.zip" | shasum -a 256 -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17065541302/zip" > "$RUNNER_TEMP/runtime.zip"
+          echo "cdd9bfaa242eebdf7558ebfb74fdc22ccf5657deb819b40bd45a9cf4f6736ca7  $RUNNER_TEMP/runtime.zip" | shasum -a 256 -c -
           unzip "$RUNNER_TEMP/runtime.zip" staged.tgz
       - uses: actions/download-artifact@v4
         if: needs.inputs-check.outputs.reuse != 'true'
