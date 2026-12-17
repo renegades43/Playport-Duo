@@ -23,6 +23,7 @@
 
 import Foundation
 import JITHelperXPC
+import Relaunch
 import SharedMemory
 import ObjectiveC
 import os
@@ -32,6 +33,9 @@ import SteamClientKit
 import SwiftUI
 
 enum BuiltInJit {
+    private static let verifiedPort = OSAllocatedUnfairLock(initialState: JitConnection.defaultPort)
+    static var pairingPort: UInt16 { verifiedPort.withLock { $0 } }
+
     enum Failure: Error, CustomStringConvertible {
         case notBundled
         case liveContainer
@@ -183,7 +187,7 @@ enum BuiltInJit {
         queue.async {
             pendingEnables.withLock { $0 -= 1 }
             done(withHelper(log: log, cancelled: { cancelled.withLock { $0 } }) { helper, reply in
-                helper.enableJIT(targetPID: getpid(), pairingFile: try pairingData()) { error in
+                helper.enableJIT(targetPID: getpid(), pairingFile: try pairingData(), port: pairingPort) { error in
                     reply(error.map(Failure.helper))
                 }
             })
@@ -197,19 +201,32 @@ enum BuiltInJit {
         queue.async {
             nonisolated(unsafe) var result: (String, String?, String) = ("not ready", nil, "unknown")
             nonisolated(unsafe) var neverRan = false
-            if let failure = withHelper(log: log, pairingFileProvided: pairingFile != nil,
-                                        cancelled: { enablePending() || (cancelled?.withLock { $0 } ?? false) }, { helper, reply in
-                helper.prepare(pairingFile: try pairingFile ?? pairingData()) { status, reason, txm in
-                    result = (status, reason, txm)
-                    reply(nil)
+            let interrupted = { enablePending() || (cancelled?.withLock { $0 } ?? false) }
+            var port = pairingPort
+            for attempt in 0...1 {
+                let endpoint = port
+                log("Checking local pairing service on port \(endpoint)")
+                if let failure = withHelper(log: log, pairingFileProvided: pairingFile != nil,
+                                            cancelled: interrupted, { helper, reply in
+                    helper.prepare(pairingFile: try pairingFile ?? pairingData(), port: endpoint) { status, reason, txm in
+                        result = (status, reason, txm)
+                        reply(nil)
+                    }
+                }) {
+                    if case .cancelled = failure {
+                        result = ("not checked", nil, "unknown")
+                    } else {
+                        result = ("not ready", failure.description, "unknown")
+                        neverRan = didNotRun(failure)
+                    }
+                    break
                 }
-            }) {
-                if case .cancelled = failure {
-                    result = ("not checked", nil, "unknown")
-                } else {
-                    result = ("not ready", failure.description, "unknown")
-                    neverRan = didNotRun(failure)
-                }
+                if result.0 == "ready" { verifiedPort.withLock { $0 = endpoint } }
+                guard attempt == 0, result.0 == "unreachable", !interrupted(), LocalDevVPN.tunnelUp,
+                      let alternate = JitConnection.alternatePort(status: result.0, current: endpoint,
+                                                                  local: playport_local_pairing_port()),
+                      !interrupted() else { break }
+                port = alternate
             }
             done(result.0, result.1, result.2, neverRan)
         }

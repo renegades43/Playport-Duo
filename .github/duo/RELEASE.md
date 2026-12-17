@@ -1,16 +1,24 @@
 Community build of [Playport](https://github.com/playportdev/playport) for both Duo displays with touch controls, controller switching and offline compatibility reports.
 
+### Duo Loop and built-in JIT
+
+**Duo Loop** is an optional independent companion based on [renegades43/LocalDevVPN](https://github.com/renegades43/LocalDevVPN/tree/888923552b94d112f2779cce50f45a94c6ebdcc2), [jkcoxson/LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN) and StosVPN by the SideStore Team. Its source and licenses are in DuoLoop-source.tar.gz. It uses a distinct app ID and URL scheme. Only install it if your profiles support packet tunnels. Sign both the app and TunnelProv on your device with packet tunnel support and retain the app’s VPN permission.
+
+1. Disconnect your old VPN. Open Duo Loop, approve its configuration and connect. Tap **Test tunnel** to check the running extension and its addresses.
+2. Open Playport → Settings → Setup check. Tap **VPN app** to select Duo Loop. LocalDevVPN remains the default.
+3. Tap **Check JIT** or pair this iPhone first if prompted. After a connection failure Playport checks for the pairing service advertised locally on this phone. A responding tunnel alone does not confirm JIT readiness.
+
 ### Folded layout and game debugging
 
 Settings and game options use the width of the cover screen. Launch errors wrap and scroll above the buttons.
 
-Built-in JIT checks that the debugging service responds before starting a game. If it times out with a VPN route active, use **Restart LocalDevVPN** in the setup sheet or Settings → Setup check. This turns LocalDevVPN off and back on without replacing your pairing. Keep Playport in front when you return.
+Built-in JIT checks that the debugging service responds before starting a game. If it times out with a VPN route active, use **Restart Duo Loop** or **Restart LocalDevVPN** in the setup sheet or Settings → Setup check. This turns the selected VPN off and back on without replacing your pairing. Keep Playport in front when you return.
 
 ### Display controls
 
 Tap the game with three fingers or hold Home on a controller, then choose **Display**. Fit keeps the picture proportional. Fill crops the edges. Stretch lets you set width and height separately. Zoom removes extra borders inside the game image. Reset returns to Fit at 100%. Each game saves its own settings under Options → Graphics.
 
-Duo 0.5.2 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is two higher than the corresponding upstream release.
+Duo 0.5.3 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is three higher than the corresponding upstream release.
 
 ### Feather
 

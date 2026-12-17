@@ -20,10 +20,10 @@ public protocol JITHelping {
     /// (reachability, DDI mount), attaches, serves the target's brk #0xf00d
     /// calls and detaches. The reply's argument is nil on success,
     /// or the error.
-    func enableJIT(targetPID: Int32, pairingFile: Data, reply: @escaping (String?) -> Void)
+    func enableJIT(targetPID: Int32, pairingFile: Data, port: UInt16, reply: @escaping (String?) -> Void)
     /// StikJIT's prepareDevice: the readiness (`ready`, `unreachable`,
     /// `not ready`), the reason when not ready, and TXM (`present`, `absent`, `unknown`).
-    func prepare(pairingFile: Data, reply: @escaping (String, String?, String) -> Void)
+    func prepare(pairingFile: Data, port: UInt16, reply: @escaping (String, String?, String) -> Void)
     /// Deletes the cached Developer Disk Image files; the next preparation downloads them again.
     func resetDDI(reply: @escaping (String?) -> Void)
     #if !PLAYPORT_RELEASE

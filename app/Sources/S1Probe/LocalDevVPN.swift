@@ -37,7 +37,9 @@ enum LocalDevVPN {
     }
 
     static let appStore = URL(string: "https://apps.apple.com/app/id6755608044")!
-    private static let enable = URL(string: "localdevvpn://enable?scheme=playport")!
+    static let preference = "duoLoopVPN"
+    static var usesLoop: Bool { UserDefaults.standard.bool(forKey: preference) }
+    static var name: String { usesLoop ? "Duo Loop" : "LocalDevVPN" }
     private static let lateAfter: TimeInterval = 60
 
     private struct Pending: Sendable {
@@ -66,13 +68,16 @@ enum LocalDevVPN {
         guard pending == nil else { then(.notConnected); return }
         let request = Pending(stopping: stopping, then: then)
         pending = request
-        let url = stopping ? URL(string: "localdevvpn://disable?scheme=playport")! : enable
+        let loop = usesLoop
+        let scheme = loop ? "duoloop" : "localdevvpn"
+        let command = stopping ? "disable" : "enable"
+        let url = URL(string: "\(scheme)://\(command)?scheme=playport")!
         Task {
             let opened = await UIApplication.shared.open(url, options: [:])
             guard pending?.id == request.id else { return }
             if !opened {
                 pending = nil
-                if !stopping { _ = await UIApplication.shared.open(appStore, options: [:]) }
+                if !stopping && !loop { _ = await UIApplication.shared.open(appStore, options: [:]) }
                 then(.notInstalled)
                 return
             }
@@ -99,7 +104,7 @@ enum LocalDevVPN {
         guard let request = pending, settling == nil,
               UIApplication.shared.applicationState == .active else { return }
         settling = Task {
-            for _ in 0..<24 {
+            for _ in 0..<60 {
                 guard !Task.isCancelled, pending?.id == request.id else { return }
                 if tunnelUp != request.stopping { break }
                 try? await Task.sleep(for: .milliseconds(250))
@@ -110,6 +115,9 @@ enum LocalDevVPN {
             pending = nil
             if Date().timeIntervalSince(request.asked) > lateAfter {
                 request.then(.late)
+            } else if request.stopping && tunnelUp {
+                // Another VPN may still own this route. Do not claim a restart.
+                request.then(.notConnected)
             } else if request.stopping {
                 connect(then: request.then)
             } else {

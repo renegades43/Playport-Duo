@@ -165,7 +165,7 @@ final class AppRestart: ObservableObject {
         guard let bundle = Bundle.main.bundleIdentifier else { return "no bundle identifier" }
         let sink = Sink(start: started)
         let rc = pairing.withUnsafeBytes { raw in
-            playport_relaunch(raw.bindMemory(to: UInt8.self).baseAddress, raw.count, host, bundle, { line, ctx in
+            playport_relaunch(raw.bindMemory(to: UInt8.self).baseAddress, raw.count, host, BuiltInJit.pairingPort, bundle, { line, ctx in
                 guard let line, let ctx else { return }
                 Unmanaged<Sink>.fromOpaque(ctx).takeUnretainedValue().say(String(cString: line))
             }, Unmanaged.passUnretained(sink).toOpaque())

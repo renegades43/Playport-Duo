@@ -49,13 +49,49 @@ def listing(ipa, version, revision):
     url = f"{URL}/releases/download/duo-{version}/Playport-Duo.ipa"
     item = dict(version=version, date=date, size=ipa.stat().st_size, downloadURL=url,
                 buildVersion=app["CFBundleVersion"], minOSVersion=app["MinimumOSVersion"],
-                localizedDescription=f"Playport Duo {version} · Larger text on the cover screen and built-in JIT connection checks. Tap with three fingers for Display.")
+                localizedDescription=f"Playport Duo {version} · Select Duo Loop or LocalDevVPN and check JIT under Settings → Setup check. Tap with three fingers for Display.")
     game = dict(name="Playport Duo", bundleIdentifier=BUNDLE, developerName="Playport contributors & renegades43",
                 iconURL=icon, subtitle="PC games on both Duo screens", tintColor="F5B544",
                 localizedDescription="Community fork with touch and controller support, adaptive layouts and offline compatibility reports. Keep the JIT extension when signing.",
                 versions=[item], version=version, versionDate=date, size=item["size"], downloadURL=url,
                 versionDescription=item["localizedDescription"], screenshotURLs=[], appPermissions={})
     return dict(name="Playport Duo", identifier=BUNDLE + ".source", website=URL, iconURL=icon, apps=[game], news=[])
+
+
+LOOP = "io.github.renegades43.duoloop"
+
+
+def loop_listing(ipa, version, revision):
+    root = "Payload/DuoLoop.app/"
+    tunnel = root + "PlugIns/TunnelProv.appex/"
+    with zipfile.ZipFile(ipa) as z:
+        require(not z.testzip(), "Duo Loop integrity")
+        require(not any(n.lower().endswith((".mobileprovision", ".p12", ".pfx", ".key", ".pem"))
+                        for n in z.namelist()), "Unexpected signing material")
+        require(b"StosVPN License" in z.read(root + "DuoLoopLicense.txt"), "Missing VPN license")
+        app = plistlib.loads(z.read(root + "Info.plist"))
+        ext = plistlib.loads(z.read(tunnel + "Info.plist"))
+        for info, path, bundle in [(app, root, LOOP), (ext, tunnel, LOOP + ".TunnelProv")]:
+            require(info["CFBundleIdentifier"] == bundle, "Unexpected VPN ID")
+            require(info["CFBundleShortVersionString"] == "1.0.0" and
+                    info["CFBundleVersion"] == app["CFBundleVersion"], "VPN version mismatch")
+            require(z.getinfo(path + info["CFBundleExecutable"]).file_size > 0, "Missing VPN executable")
+        require(app["CFBundleDisplayName"] == "Duo Loop" and
+                app["CFBundleURLTypes"][0]["CFBundleURLSchemes"] == ["duoloop"], "VPN handoff mismatch")
+        require(ext["NSExtension"]["NSExtensionPointIdentifier"] ==
+                "com.apple.networkextension.packet-tunnel", "Missing packet tunnel")
+    date = "2026-12-17T00:00:00Z"
+    url = f"{URL}/releases/download/duo-{version}/DuoLoop.ipa"
+    about = ("Independent local tunnel based on jkcoxson/LocalDevVPN and StosVPN by the SideStore Team. "
+             "Keep TunnelProv and VPN permissions when signing. In Playport select Duo Loop under Settings → Setup check → VPN app.")
+    item = dict(version=app["CFBundleShortVersionString"], date=date, size=ipa.stat().st_size,
+                downloadURL=url, buildVersion=app["CFBundleVersion"], minOSVersion=app["MinimumOSVersion"],
+                localizedDescription=about)
+    return dict(name="Duo Loop", bundleIdentifier=LOOP, developerName="renegades43",
+                iconURL=f"https://raw.githubusercontent.com/{REPO}/{revision}/build/duo/loop/icon.png",
+                subtitle="Local tunnel for Playport", tintColor="38E0D9", localizedDescription=about,
+                versions=[item], version=item["version"], versionDate=date, size=item["size"],
+                downloadURL=url, versionDescription=about, screenshotURLs=[], appPermissions={})
 
 
 def sources(dist, version, revision, official):
@@ -123,6 +159,19 @@ def main():
     with tarfile.open(source) as tar:
         require(tar.pax_headers.get("comment") == revision, "Wrong source revision")
     data = listing(ipa, version, revision)
+    loop, loop_source = files / "DuoLoop.ipa", files / "DuoLoop-source.tar.gz"
+    for path in [loop, loop_source]:
+        require(digest(path) == sums[path.name], "Companion checksum")
+        shutil.copyfile(path, dist / path.name)
+    with tarfile.open(loop_source) as tar:
+        require(tar.extractfile("DuoLoop/BASE_REVISION.txt").read().strip() ==
+                b"888923552b94d112f2779cce50f45a94c6ebdcc2", "Wrong VPN source")
+        require(tar.extractfile("DuoLoop/LocalDevVPN/LocalDevVPNApp.swift").read() ==
+                Path("build/duo/loop/DuoLoop.swift").read_bytes(), "Wrong companion app")
+        with zipfile.ZipFile(loop) as z:
+            require(tar.extractfile("DuoLoop/LocalDevVPN/DuoLoopLicense.txt").read() ==
+                    z.read("Payload/DuoLoop.app/DuoLoopLicense.txt"), "Companion notices differ")
+    data["apps"].append(loop_listing(loop, version, revision))
     (dist / "source.json").write_text(json.dumps(data, indent=2) + "\n")
     shutil.copyfile(ipa, dist / "Playport-Duo.ipa")
     for file in [source, files / "REVISION.txt", files / "Playport-Duo.entitlements"]:

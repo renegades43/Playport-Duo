@@ -37,7 +37,7 @@ jobs:
         run: |
           base=e02cbe2b7955b6613118e0e2531e179586bbbcac
           if git merge-base --is-ancestor "$base" HEAD &&
-            git diff --quiet "$base" HEAD -- . ':(exclude)app/Sources/S1Probe/UI/**/*.swift' ':(exclude)app/Sources/S1Probe/UI/*.swift' ':(exclude)app/Sources/S1Probe/PlayportApp.swift' ':(exclude)app/Sources/S1Probe/VirtualGamepad.swift' ':(exclude)app/Sources/S1Probe/HostIO.swift' ':(exclude)app/Info.plist' ':(exclude)app/Xcode/project.yml' ':(exclude)site/compatibility/games.json' ':(exclude)app/Sources/S1Probe/Panel.swift' ':(exclude)app/Sources/S1Probe/TitleScreen.swift' ':(exclude)app/HostIOKit/**/*.swift' ':(exclude)app/PlayportKit/**/*.swift' ':(exclude).github/workflows/duo.yml' ':(exclude)tools/tests/test_release_ci.py' ':(exclude)app/Sources/S1Probe/JitSetup.swift' ':(exclude)app/Sources/S1Probe/LocalDevVPN.swift' ':(exclude)app/Sources/S1Probe/BuiltInJit.swift' ':(exclude).github/duo/RELEASE.md' ':(exclude).github/duo/test_feed.py' ':(exclude).github/duo/assemble.py' ':(exclude)build/duo/version.py' &&
+            git diff --quiet "$base" HEAD -- . ':(exclude)app/Sources/S1Probe/UI/**/*.swift' ':(exclude)app/Sources/S1Probe/UI/*.swift' ':(exclude)app/Sources/S1Probe/PlayportApp.swift' ':(exclude)app/Sources/S1Probe/VirtualGamepad.swift' ':(exclude)app/Sources/S1Probe/HostIO.swift' ':(exclude)app/Info.plist' ':(exclude)app/Xcode/project.yml' ':(exclude)site/compatibility/games.json' ':(exclude)app/Sources/S1Probe/Panel.swift' ':(exclude)app/Sources/S1Probe/TitleScreen.swift' ':(exclude)app/HostIOKit/**/*.swift' ':(exclude)app/PlayportKit/**/*.swift' ':(exclude).github/workflows/duo.yml' ':(exclude)tools/tests/test_release_ci.py' ':(exclude)app/Sources/S1Probe/JitSetup.swift' ':(exclude)app/Sources/S1Probe/LocalDevVPN.swift' ':(exclude)app/Sources/S1Probe/BuiltInJit.swift' ':(exclude).github/duo/RELEASE.md' ':(exclude).github/duo/test_feed.py' ':(exclude).github/duo/assemble.py' ':(exclude)build/duo/version.py' ':(exclude)app/Sources/Relaunch/pairing_port.c' ':(exclude)app/Sources/Relaunch/relaunch.c' ':(exclude)app/Sources/Relaunch/include/relaunch.h' ':(exclude)app/Sources/JITHelperXPC/JITHelperXPC.swift' ':(exclude)app/Sources/PlayportJIT/JITHelper.swift' ':(exclude)app/Sources/S1Probe/AppRestart.swift' ':(exclude).github/duo/publish.sh' ':(exclude)build/duo/loop/*' &&
             [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17065541302" --jq 'select(.expired == false) | .workflow_run.head_sha' 2>/dev/null)" == "$base" ]]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
@@ -126,12 +126,16 @@ jobs:
         run: |
           bash build/duo/package.sh
           unzip -p Playport-Duo-unsigned.ipa Payload/S1Probe.app/games.json | cmp - site/compatibility/games.json
+      - name: Build Duo Loop and verify both packet tunnel entitlements
+        run: bash build/duo/loop/build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Playport-Duo-unsigned
           path: |
             Playport-Duo-unsigned.ipa
             Playport-Duo-source.tar.gz
+            DuoLoop.ipa
+            DuoLoop-source.tar.gz
             Playport-Duo.entitlements
             REVISION.txt
             SHA256SUMS

@@ -35,8 +35,8 @@ class FeedTests(unittest.TestCase):
 
     def test_duo_patch_tracks_upstream(self):
         version = runpy.run_path("build/duo/version.py")["duo_version"]
-        self.assertEqual(version("0.5.0"), "0.5.2")
-        self.assertEqual(version("0.5.1"), "0.5.3")
+        self.assertEqual(version("0.5.0"), "0.5.3")
+        self.assertEqual(version("0.5.1"), "0.5.4")
         self.assertEqual(version("0.6.0"), "0.6.0")
 
     def test_feed(self):
@@ -56,6 +56,33 @@ class FeedTests(unittest.TestCase):
         self.make()
         with self.assertRaises(ValueError):
             assemble.listing(self.ipa, "0.6.0", "b"*40)
+
+    def test_loop_package(self):
+        for problem in ("", "profile", "extension", "scheme", "version"):
+            with zipfile.ZipFile(self.ipa, "w") as z:
+                root = "Payload/DuoLoop.app/"
+                for suffix, folder in [("", root), (".TunnelProv", root + "PlugIns/TunnelProv.appex/")]:
+                    bundle = assemble.LOOP + suffix
+                    if problem == "extension" and suffix:
+                        bundle += "invalid"
+                    info = dict(CFBundleIdentifier=bundle, CFBundleExecutable="binary",
+                                CFBundleShortVersionString="0" if problem == "version" and suffix else "1.0.0",
+                                CFBundleVersion="1", MinimumOSVersion="15.0", CFBundleDisplayName="Duo Loop",
+                                CFBundleURLTypes=[dict(CFBundleURLSchemes=["other" if problem == "scheme" else "duoloop"])],
+                                NSExtension=dict(NSExtensionPointIdentifier="com.apple.networkextension.packet-tunnel"))
+                    z.writestr(folder + "Info.plist", plistlib.dumps(info))
+                    z.writestr(folder + "binary", b"data")
+                z.writestr(root+"DuoLoopLicense.txt", b"StosVPN License")
+                if problem == "profile":
+                    z.writestr(root+"embedded.mobileprovision", b"profile")
+            if problem:
+                with self.assertRaises(ValueError):
+                    assemble.loop_listing(self.ipa, "0.5.3", "a"*40)
+            else:
+                item = assemble.loop_listing(self.ipa, "0.5.3", "a"*40)
+                self.assertEqual(item["version"], "1.0.0")
+                self.assertTrue(item["downloadURL"].endswith("/duo-0.5.3/DuoLoop.ipa"))
+                self.assertEqual(item["downloadURL"], item["versions"][0]["downloadURL"])
 
     def test_no_repeat_or_downgrade(self):
         gh = self.root / "gh"

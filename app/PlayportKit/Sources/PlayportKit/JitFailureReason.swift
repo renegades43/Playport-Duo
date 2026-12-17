@@ -72,6 +72,16 @@ public enum JitFailureReason: Equatable, Sendable {
 /// A route through a VPN alone cannot establish that the helper reached
 /// the phone's debugging service. Only retry its pre-attach reachability check.
 public enum JitConnection {
+    public static let defaultPort: UInt16 = 49152
+
+    /// Only retry a pre-attach reachability failure. Use a locally advertised
+    /// dynamic service or fall back to the default after a stale cached port.
+    public static func alternatePort(status: String, current: UInt16, local: UInt16) -> UInt16? {
+        guard status == "unreachable" else { return nil }
+        if local >= defaultPort && local != current { return local }
+        return current == defaultPort ? nil : defaultPort
+    }
+
     public static func canLaunch(status: String, age: TimeInterval?, routed: Bool) -> Bool {
         guard let age else { return false }
         return routed && status == "ready" && (0...20).contains(age)
@@ -83,7 +93,7 @@ public enum JitConnection {
     }
 
     public static func advice(routed: Bool, reason: String?) -> String {
-        guard routed else { return "There’s no VPN route to the phone. Connect LocalDevVPN and try again." }
+        guard routed else { return "There’s no VPN route to the phone. Connect LocalDevVPN or Duo Loop and try again." }
         let text = (reason ?? "").lowercased()
         if text.contains("permission denied") || text.contains("not permitted") || text.contains("policy denied") {
             return "Access to the phone was denied. Allow Local Network for Playport in iOS Settings and try again."
@@ -91,6 +101,6 @@ public enum JitConnection {
         let problem = text.contains("timed out") ? "The debugging service timed out." :
             text.contains("refused") ? "The debugging service refused the connection." :
             "The debugging service did not answer."
-        return "A VPN route is active. " + problem + " Check Playport’s Local Network permission and LocalDevVPN’s default peer (10.7.0.1)."
+        return "A VPN route is active. " + problem + " Check Local Network for Playport. Use the default tunnel (10.7.1.1 → 10.7.0.1) and retry."
     }
 }

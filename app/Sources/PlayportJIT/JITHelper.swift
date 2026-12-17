@@ -49,7 +49,7 @@ final class JITHelper: NSObject, NSExtensionRequestHandling, JITHelping {
         say("helper pid \(getpid()) connected")
     }
 
-    func enableJIT(targetPID: Int32, pairingFile: Data, reply: @escaping (String?) -> Void) {
+    func enableJIT(targetPID: Int32, pairingFile: Data, port: UInt16, reply: @escaping (String?) -> Void) {
         queue.async { [self] in
             say("enableJIT pid \(targetPID)")
             guard let script = Bundle.main.url(forResource: "playport-universal", withExtension: "js") else {
@@ -59,7 +59,7 @@ final class JITHelper: NSObject, NSExtensionRequestHandling, JITHelping {
             }
             do {
                 try withPairingFile(pairingFile) { url in
-                    try StikJIT.enableJIT(targetPID: targetPID, pairingFile: url, ddiPaths: Self.ddi, script: .custom(script),
+                    try StikJIT.enableJIT(targetPID: targetPID, pairingFile: url, ddiPaths: Self.ddi, configuration: .init(rsdPort: port), script: .custom(script),
                                           preparationProgress: { self.say("prepare: \(Self.describe($0))") },
                                           progress: { self.say($0) })
                 }
@@ -72,11 +72,11 @@ final class JITHelper: NSObject, NSExtensionRequestHandling, JITHelping {
         }
     }
 
-    func prepare(pairingFile: Data, reply: @escaping (String, String?, String) -> Void) {
+    func prepare(pairingFile: Data, port: UInt16, reply: @escaping (String, String?, String) -> Void) {
         queue.async { [self] in
             do {
                 let readiness = try withPairingFile(pairingFile) { url in
-                    StikJIT.prepareDevice(pairingFile: url, paths: Self.ddi) { self.say("prepare: \(Self.describe($0))") }
+                    StikJIT.prepareDevice(pairingFile: url, paths: Self.ddi, configuration: .init(rsdPort: port)) { self.say("prepare: \(Self.describe($0))") }
                 }
                 switch readiness {
                 case .ready(let state):

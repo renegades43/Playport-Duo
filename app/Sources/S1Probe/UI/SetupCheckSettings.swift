@@ -34,6 +34,7 @@ struct SetupCheckSettings: View {
     @AppStorage(JitMethod.key) private var storedMethod = ""
     private var method: JitMethod { _ = storedMethod; return JitProvider.method }
 
+    @AppStorage(LocalDevVPN.preference) private var useLoop = false
     private var tunnelUp: Bool? { state.tunnelUp }
 
     var body: some View {
@@ -56,11 +57,16 @@ struct SetupCheckSettings: View {
                         subtitle: router.controller.map { "\($0.name) connected" } ?? "None connected; touch works too",
                         value: router.controller == nil ? "Optional" : "Ready")
         jitRows
-        PadRow(id: "set:setup:vpn", title: "LocalDevVPN", subtitle: "JIT reaches this phone through it",
+        PadRow(id: "set:setup:provider", title: "VPN app",
+               subtitle: "Tap to switch between LocalDevVPN and Duo Loop. Disconnect the old VPN first.",
+               subtitleLines: nil, value: useLoop ? "Duo Loop" : "LocalDevVPN", hint: "Switch") {
+            useLoop.toggle()
+        }
+        PadRow(id: "set:setup:vpn", title: useLoop ? "Duo Loop" : "LocalDevVPN", subtitle: "Connect the local tunnel and check JIT",
                value: tunnelUp.map { $0 ? "Route active" : "No route" } ?? "Checking…", accessory: .chevron,
                hint: "Connect") {
             LocalDevVPN.connect { outcome in
-                if outcome != .notInstalled, builtIn.pairingFile { builtIn.check() }
+                if outcome == .connected, method == .builtIn, builtIn.pairingFile { builtIn.check() }
                 state.readTunnel()
             }
         }
@@ -133,11 +139,11 @@ struct SetupCheckSettings: View {
         SettingsInfoRow(id: "setup:jit", title: "JIT", subtitle: advice, value: statusText)
         pairingRow
         importRow
-        if builtIn.pairingFile, !builtIn.busy, builtIn.status != "ready" {
-            PadRow(id: "set:setup:check", title: "Check again", hint: "Check") { builtIn.check() }
+        if builtIn.pairingFile, !builtIn.busy {
+            PadRow(id: "set:setup:check", title: "Check JIT", hint: "Check") { builtIn.check() }
         }
         if builtIn.pairingFile, !builtIn.busy, builtIn.status == "unreachable", LocalDevVPN.tunnelUp {
-            PadRow(id: "set:setup:restartVPN", title: "Restart LocalDevVPN",
+            PadRow(id: "set:setup:restartVPN", title: "Restart " + LocalDevVPN.name,
                    subtitle: "Turn the VPN off and back on, then check JIT again", subtitleLines: nil, hint: "Restart") {
                 LocalDevVPN.restart { outcome in
                     state.readTunnel()
@@ -195,7 +201,7 @@ struct SetupCheckSettings: View {
     @ViewBuilder private var pairingRow: some View {
         if #available(iOS 27.0, *) {
             PadRow(id: "set:setup:pair", title: builtIn.pairingFile ? "Pair again" : "Pair this iPhone",
-                   subtitle: method == .builtIn ? "Developer Mode and LocalDevVPN need your approval"
+                   subtitle: method == .builtIn ? "Developer Mode and the VPN need your approval"
                        : "Lets Playport restart itself after a game", accessory: .chevron, hint: "Pair") {
                 guard !builtIn.busy, !pairing.busy, !TitleLaunch.shared.spent else { return }
                 setup.begin(repair: builtIn.pairingFile)

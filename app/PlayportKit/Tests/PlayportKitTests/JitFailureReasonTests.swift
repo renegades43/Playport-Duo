@@ -3,6 +3,17 @@ import XCTest
 @testable import PlayportKit
 
 final class JitFailureReasonTests: XCTestCase {
+    func testPairingEndpointFallback() {
+        for status in ["ready", "not ready", "not checked"] {
+            XCTAssertNil(JitConnection.alternatePort(status: status, current: 49152, local: 50001))
+        }
+        for port: UInt16 in [0, 80, 49151, 49152] {
+            XCTAssertNil(JitConnection.alternatePort(status: "unreachable", current: 49152, local: port))
+        }
+        XCTAssertEqual(JitConnection.alternatePort(status: "unreachable", current: 49152, local: 50001), 50001)
+        XCTAssertEqual(JitConnection.alternatePort(status: "unreachable", current: 50001, local: 0), 49152)
+    }
+
     func testRouteAloneCannotSkipSetup() {
         for status in ["not checked", "unreachable", "checking", "not ready"] {
             XCTAssertFalse(JitConnection.canLaunch(status: status, age: 0, routed: true))

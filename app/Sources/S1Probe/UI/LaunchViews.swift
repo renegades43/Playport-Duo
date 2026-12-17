@@ -105,7 +105,7 @@ enum LaunchFix {
     static func slowJit(tunnelUp: Bool, method: JitMethod = JitProvider.method) -> String {
         if method == .external { return JitNote.waitingForAnotherApp }
         if !tunnelUp {
-            return "LocalDevVPN is not connected. Open LocalDevVPN and connect it: the launch goes on once JIT arrives."
+            return "Connect your local VPN. The game will start once JIT is ready."
         }
         return method == .stikDebug ? JitNote.waitingForStikDebug : JitNote.waiting
     }
@@ -116,7 +116,7 @@ enum LaunchFix {
             if method == .external {
                 method.debuggerFailureMessage(detached: false, inLiveContainer: JitProvider.inLiveContainer)
             } else if !tunnelUp {
-                "LocalDevVPN is not connected. Turn it on (Y), then try again."
+                "Your local VPN is disconnected. Turn it on (Y), then try again."
             } else if method == .stikDebug {
                 "JIT did not arrive. Check that StikDebug is installed and set up, then try again."
             } else {
@@ -406,7 +406,7 @@ struct LaunchFailureView: View {
             actions {
                 if !compact { Spacer() }
                 if m.titleID != nil { action(.a, "Try again") }
-                if session.offersVPN { action(.y, "Turn on LocalDevVPN") }
+                if session.offersVPN { action(.y, "Turn on VPN") }
                 action(.b, "Back")
             }
             .padding(.bottom, compact ? 22 : 4)
@@ -528,7 +528,7 @@ struct LaunchMessage: Codable, Equatable, Identifiable {
             return reason.message
             #else
             return why.hasPrefix("wine_host_jit_pool_acquire")
-                ? "JIT did not arrive in time (\(why)). Check that LocalDevVPN is connected, then try again."
+                ? "JIT did not arrive in time (\(why)). Check that your local VPN is connected, then try again."
                 : "JIT could not be requested: \(why)."
             #endif
         }

@@ -85,6 +85,15 @@ curl -fsSL --retry 5 --retry-all-errors "$ipa" -o ../public.ipa
 cmp Playport-Duo.ipa ../public.ipa
 sha256sum ../public.ipa
 echo "Verified public download $ipa ($(stat -c %s ../public.ipa) bytes)"
+vpn=$(jq -er '.apps[1].versions[0].downloadURL' ../public.json)
+[[ $vpn == "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/DuoLoop.ipa" ]]
+jq -e --arg url "$vpn" --argjson size "$(stat -c %s DuoLoop.ipa)" \
+  '.apps[1] | .bundleIdentifier=="io.github.renegades43.duoloop" and .downloadURL==$url and
+   .versions[0].version==.version and .versions[0].size==$size and .size==$size' ../public.json
+curl -fsSL --retry 5 --retry-all-errors "$vpn" -o ../public-loop.ipa
+cmp DuoLoop.ipa ../public-loop.ipa
+sha256sum ../public-loop.ipa ../public.json
+echo "Verified public download $vpn ($(stat -c %s ../public-loop.ipa) bytes)"
 echo "Feather source verified: $url/source.json" | tee -a "$GITHUB_STEP_SUMMARY"
 if [[ $GITHUB_SHA != "$REVISION" ]]; then
   # Remove only the temporary branch whose exact commit is now on main.

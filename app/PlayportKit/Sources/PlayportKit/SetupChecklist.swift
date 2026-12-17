@@ -107,13 +107,13 @@ public enum SetupChecklist {
                              action: f.pairing ? "Choose another file" : "Choose file")
         case .vpn:
             if !f.jit.usesTunnel {
-                return SetupItem(step: step, done: true, title: "LocalDevVPN",
+                return SetupItem(step: step, done: true, title: "Local VPN",
                                  detail: "Playport does not need it while JIT comes from another app.", action: nil)
             }
             let up = f.tunnelUp == true
-            return SetupItem(step: step, done: up, title: "LocalDevVPN",
+            return SetupItem(step: step, done: up, title: "Local VPN",
                              detail: up ? "Connected. Keep it on while you play."
-                                 : f.tunnelUp == nil ? "Checking…" : "Install it and turn it on. Keep it on while you play.",
+                                 : f.tunnelUp == nil ? "Checking…" : "Connect LocalDevVPN or Duo Loop. Choose the VPN app in Settings → Setup check.",
                              action: up ? nil : "Turn it on")
         case .memory:
             let on = f.memoryEntitled == true

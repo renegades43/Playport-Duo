@@ -131,7 +131,7 @@ final class JitSetup: ObservableObject {
     private func connectVPN(restart: Bool) {
         offersRestart = false
         phase = .connectingVPN
-        message = restart ? "Restarting LocalDevVPN…" : "Connecting LocalDevVPN… Allow its VPN configuration if iOS asks."
+        message = restart ? "Restarting \(LocalDevVPN.name)…" : "Connecting \(LocalDevVPN.name)… Allow its VPN configuration if iOS asks."
         let id = generation
         let completion: @MainActor (LocalDevVPN.Outcome) -> Void = { outcome in
             guard id == self.generation, self.presented else { return }
@@ -140,9 +140,9 @@ final class JitSetup: ObservableObject {
                 self.phase = .vpn
                 self.advance()
             case .notInstalled:
-                self.fail("Open LocalDevVPN once to allow its VPN configuration, then return and tap Continue.")
+                self.fail("Open \(LocalDevVPN.name) once to allow its VPN configuration, then return and tap Continue.")
             case .notConnected:
-                self.fail("The VPN route is missing. Check the LocalDevVPN configuration and tap Continue.")
+                self.fail("Check that only \(LocalDevVPN.name) is connected and tap Continue.")
             case .late:
                 self.fail("Tap Continue to finish setting up game debugging.")
             }
@@ -303,9 +303,9 @@ struct JitSetupSheet: View {
                     }
                     if setup.phase == .failed {
                         if setup.offersRestart {
-                            Button("Restart LocalDevVPN") { setup.restartVPN() }
+                            Button("Restart " + LocalDevVPN.name) { setup.restartVPN() }
                                 .buttonStyle(.borderedProminent).controlSize(.large)
-                            Text("This turns LocalDevVPN off and back on, then checks JIT again. Your pairing stays on this phone.")
+                            Text("This turns the selected VPN off and back on, then checks JIT again. Your pairing stays on this phone.")
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
                         Button("Continue") { setup.retry() }.buttonStyle(.bordered).controlSize(.large)
