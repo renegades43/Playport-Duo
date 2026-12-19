@@ -351,7 +351,13 @@ final class LibraryModel: ObservableObject {
         // The first-run checks, by themselves: a missing pairing file (iOS 26) opens the checklist
         // with the fix; a missing pairing (iOS 27) or LocalDevVPN down JitSetup fixes (UI/SetupView.swift).
         guard SetupState.shared.beforePlay(steamGame: catalog.title(id: id)?.appID != nil) else { return false }
-        guard await JitSetup.shared.ensureReady() else { return false }
+        // Leave data on through store login, tickets and dependency downloads.
+        let shortcut = MadeiraJIT.shared
+        guard !shortcut.busy else { return false }
+        let deferJit = shortcut.automatic || shortcut.pending != nil
+        if !deferJit {
+            guard await JitSetup.shared.ensureReady() else { return false }
+        }
         // A failed update check is said on the launch screen (PLA-521); the installed version plays.
         if let report = bnetLaunch?.report {
             Self.log("play \(id): \(report)")
@@ -540,6 +546,22 @@ final class LibraryModel: ObservableObject {
         // launcher it starts (decisions 0169, 0183; SocialClubLayout).
         let gameFolder = Self.paths.games.appendingPathComponent(t.installDir, isDirectory: true)
         let socialClub = await SocialClubLayout.check(folder: gameFolder, place: .game) { Self.log("play \(t.name): " + $0) }
+        if deferJit {
+            let ready = await shortcut.beforeLaunch()
+            guard ready, !Task.isCancelled, catalog.title(id: id)?.executable == t.executable,
+                  !verifying.contains(id), !removing.contains(id), SteamAccountModel.current?.installs.jobs[t.key] == nil else {
+                if ready { shortcut.launchFinished() }
+                endTickets()
+                galaxy?.stop()
+                atEnd?()
+                return false
+            }
+        } else if shortcut.busy || shortcut.pending != nil {
+            endTickets()
+            galaxy?.stop()
+            atEnd?()
+            return false
+        }
         guard TitleLaunch.shared.start(title: t.name, titleID: t.id, exe: plan.exe, args: plan.args + settings.arguments + epicArgs,
                                        config: settings.config(over: plan.config),
                                        screen: settings.guestScreen, frameLimit: settings.frameLimit,
@@ -556,6 +578,7 @@ final class LibraryModel: ObservableObject {
                                        epicOffline: epicOffline,
                                        exhaustionGrace: exhaustionGrace,
                                        uncoverWithoutFrame: bnetLaunch?.uncoverWithoutFrame ?? LaunchProgress.uncoverWithoutFrame) else {
+            if deferJit { shortcut.launchFinished() }
             endTickets()
             galaxy?.stop()
             atEnd?()

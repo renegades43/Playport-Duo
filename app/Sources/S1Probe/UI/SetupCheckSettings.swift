@@ -74,6 +74,9 @@ struct SetupCheckSettings: View {
                 state.readTunnel()
             }
         }
+        if #available(iOS 27, *), method == .builtIn {
+            MadeiraRows(loop: useLoop)
+        }
         steamRow
         memoryRows
             .task { await MemoryLimit.follow { reading = $0 } }
@@ -144,7 +147,13 @@ struct SetupCheckSettings: View {
         pairingRow
         importRow
         if builtIn.pairingFile, !builtIn.busy {
-            PadRow(id: "set:setup:check", title: "Check JIT", hint: "Check") { builtIn.check() }
+            PadRow(id: "set:setup:check", title: "Check JIT", hint: "Check") {
+                let flow = MadeiraJIT.shared
+                guard !flow.busy else { return }
+                if flow.pending != nil { flow.restore() }
+                else if flow.automatic { Task { _ = await flow.begin(test: true) } }
+                else { builtIn.check() }
+            }
         }
         if builtIn.pairingFile, !builtIn.busy, JitConnection.connectionFailed(builtIn.status), LocalDevVPN.tunnelUp {
             PadRow(id: "set:setup:restartVPN", title: "Restart " + LocalDevVPN.name,

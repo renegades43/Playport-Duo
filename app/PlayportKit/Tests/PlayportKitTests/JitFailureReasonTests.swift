@@ -143,3 +143,55 @@ extension JitFailureReasonTests {
         }
     }
 }
+
+extension JitFailureReasonTests {
+    func testMadeiraRunsOnlyForOptedInCellularBuiltIn() {
+        for bits in 0..<64 {
+            let run = MadeiraShortcut.shouldRun(enabled: bits & 1 != 0, builtIn: bits & 2 != 0,
+                satisfied: bits & 4 != 0, cellular: bits & 8 != 0, wifi: bits & 16 != 0, wired: bits & 32 != 0)
+            XCTAssertEqual(run, bits == 15)
+        }
+    }
+
+    func testMadeiraCallbackRoundTripAndStaleReplies() throws {
+        let call = MadeiraShortcut.Request()
+        let url = try XCTUnwrap(call.url(input: MadeiraShortcut.start))
+        XCTAssertEqual(url.scheme, "shortcuts")
+        XCTAssertEqual(url.host, "x-callback-url")
+        XCTAssertEqual(url.path, "/run-shortcut")
+        let items = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        func field(_ name: String) throws -> String {
+            try XCTUnwrap(items.first { $0.name == name }?.value)
+        }
+        XCTAssertEqual(try field("name"), "Madeira JIT")
+        XCTAssertEqual(try field("input"), "text")
+        XCTAssertEqual(try field("text"), "start cellular")
+        let success = try field("x-success")
+        let response = try XCTUnwrap(URL(string: success + "?result=Duo%20Loop"))
+        XCTAssertEqual(call.parse(response), .success("Duo Loop"))
+        XCTAssertEqual(call.parse(try XCTUnwrap(URL(string: success))), .success(""))
+        XCTAssertNil(MadeiraShortcut.Request().parse(response))
+        XCTAssertNil(call.parse(try XCTUnwrap(URL(string: success.replacingOccurrences(of: "playport:", with: "other:")))))
+        XCTAssertNil(call.parse(try XCTUnwrap(URL(string: "playport://jit-network/success"))))
+        XCTAssertNil(call.parse(try XCTUnwrap(URL(string: "playport://"))))
+        XCTAssertNil(call.url(input: "start cellular&name=other"))
+        XCTAssertEqual(call.parse(try XCTUnwrap(URL(string: field("x-cancel")))), .cancelled)
+        XCTAssertEqual(call.parse(try XCTUnwrap(URL(string: field("x-error") + "?errorMessage=test"))), .failed)
+    }
+
+    func testMadeiraRestoresNetworkWithoutStoringNames() throws {
+        typealias Restore = MadeiraShortcut.Restore
+        XCTAssertEqual(Restore.plan(connectedByApp: true, previous: "Duo Loop", companion: "Duo Loop"), .disconnect)
+        XCTAssertEqual(Restore.plan(connectedByApp: false, previous: "Duo Loop\n", companion: "Duo Loop"), .data)
+        XCTAssertEqual(Restore.plan(connectedByApp: false, previous: "LocalDevVPN", companion: "LocalDevVPN"), .data)
+        XCTAssertEqual(Restore.plan(connectedByApp: false, previous: "", companion: "Duo Loop"), .disconnect)
+        XCTAssertEqual(Restore.plan(connectedByApp: false, previous: "Other", companion: "Duo Loop"), .previous)
+        for value in ["done cellular", "done cellular vpn-off", "done cellular vpn-restore"] {
+            let recovered = try XCTUnwrap(Restore(rawValue: value))
+            let url = try XCTUnwrap(MadeiraShortcut.Request().url(input: recovered.rawValue))
+            let items = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+            XCTAssertEqual(items.first { $0.name == "text" }?.value, value)
+        }
+        XCTAssertNil(Restore(rawValue: "bad"))
+    }
+}

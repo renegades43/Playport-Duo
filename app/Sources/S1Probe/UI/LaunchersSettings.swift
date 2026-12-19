@@ -56,7 +56,7 @@ enum LauncherOpen {
     static func open(_ l: PublisherLauncher) async -> Bool {
         guard !TitleLaunch.shared.running, !TitleLaunch.shared.spent else { return false }
         guard SetupState.shared.beforePlay(steamGame: false) else { return false }
-        guard await JitSetup.shared.ensureReady() else { return false }
+        guard !MadeiraJIT.shared.busy else { return false }
         guard !TitleLaunch.shared.running, !TitleLaunch.shared.spent else { return false }
         let prefix = WineHostRuntime.shared.prefixURL
         guard let install = await Task.detached(priority: .userInitiated, operation: { installed(l, prefix: prefix) }).value else {
@@ -96,11 +96,15 @@ enum LauncherOpen {
                                     x87Reduced: saved.x87Reduced, diskCache: saved.diskCache)
         // The Social Club layout when the Launcher.exe it starts is verified (decisions 0169, 0183).
         let socialClub = await SocialClubLayout.check(folder: install.folder, place: .launcher) { log("open \(l.id): " + $0) }
+        guard await MadeiraJIT.shared.beforeLaunch() else { return false }
         guard TitleLaunch.shared.start(title: l.name, titleID: l.titleID, exe: exe, args: l.arguments, config: saved.config,
                                        graphics: l.graphics, graphicsEnvironment: l.graphicsEnvironment,
                                        fex: fex, windowsServices: l.windowsServices,
                                        socialClubLayout: socialClub.engaged,
-                                       exhaustionGrace: l.exhaustionGrace) else { return false }
+                                       exhaustionGrace: l.exhaustionGrace) else {
+            MadeiraJIT.shared.launchFinished()
+            return false
+        }
         log("open \(l.id) on \(l.graphics.rawValue): \(exe) \(l.arguments.joined(separator: " "))")
         return true
     }

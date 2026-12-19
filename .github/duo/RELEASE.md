@@ -1,5 +1,16 @@
 Community build of [Playport](https://github.com/playportdev/playport) for both Duo displays with touch controls, controller switching and offline compatibility reports.
 
+### Automatic Madeira JIT on iOS 27
+
+This optional setting uses [Madeira’s shortcut](https://www.icloud.com/shortcuts/0cd955d14dd240e3aa3fed5fa9248a37) and its [documented start and restore actions](https://github.com/willfaust/Madeira/blob/fbad430410b4075192166172447c859714726de9/docs/JIT.md). It pauses cellular data during built-in JIT setup. Wi-Fi launches use the normal flow. A persistent reset can still require Wi-Fi. This needs testing on a phone.
+
+1. Finish pairing and run **Check JIT** on Wi-Fi first. In **Settings → Setup check**, choose **Built-in** and the VPN app you use.
+2. Tap **Add Madeira JIT**. Review the actions in Shortcuts, then add it with the exact name **Madeira JIT**. [Backup shortcut file](https://github.com/willfaust/Madeira/raw/fbad430410b4075192166172447c859714726de9/app/Madeira/Madeira%20JIT.shortcut).
+3. For Duo Loop, edit the shortcut in Shortcuts. Replace LocalDevVPN’s Connect and Disconnect actions with **Set VPN → Connect → Duo Loop** and **Set VPN → Disconnect → Duo Loop**. Leave the action that reconnects the saved VPN alone. If using LocalDevVPN, keep the original actions.
+4. Turn on **Automatic Madeira JIT**. With cellular on and Wi-Fi disconnected, tap **Test Madeira JIT**. Review the prompts, then confirm data and your previous VPN state return. The test checks readiness only. Start a downloaded game to test activation.
+
+If Shortcuts stops or the app closes, reopen Playport. If needed, tap **Restore network** in Setup check. If the shortcut is missing or blocked, restore cellular data and the VPN manually and confirm in Setup check. Playport stores the pending restore command without retaining the name of your previous VPN.
+
 ### Built-in JIT connection resets
 
 If the phone resets the connection during the initial readiness check (error 54), Playport waits briefly, checks the local pairing service and tries one fresh connection while the VPN route is active. A persistent reset now shows **Reset (54)** in **Settings → Setup check**. This preserves pairing and the cached disk image. Cellular-only JIT remains unverified. If the reset persists, join Wi-Fi or another phone’s hotspot before restarting Duo Loop.
@@ -32,7 +43,7 @@ Tap the game with three fingers or hold Home on a controller, then choose **Disp
 
 Existing per-game choices are preserved. Reset now selects Auto. Choose Fit at 100% to disable border detection, or use its Zoom adjustment for manual control. Fill crops the edges. Stretch lets you set width and height separately.
 
-Duo 0.5.7 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is seven higher than the corresponding upstream release.
+Duo 0.5.8 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is eight higher than the corresponding upstream release.
 
 ### Feather
 

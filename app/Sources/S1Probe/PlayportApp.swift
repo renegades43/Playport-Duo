@@ -153,15 +153,24 @@ struct RootView: View {
             UIDriver.sceneChanged(active: phase == .active)
             #endif
             if phase == .active {
+                MadeiraJIT.shared.active()
                 restart.sceneBecameActive()
                 setup.sceneBecameActive()
             }
             // Back from LocalDevVPN after Playport turned it on (LocalDevVPN.swift).
             LocalDevVPN.scenePhaseChanged(phase)
         }
-        // `playport://` only brings Playport back to the front (LocalDevVPN's
-        // return); what a URL carries does nothing (decision 0012).
-        .onOpenURL { _ in }
+        // Only the pending Shortcuts reply can resume a request. A plain VPN
+        // callback still just brings the app back to the foreground.
+        .onOpenURL { url in MadeiraJIT.shared.received(url) }
+        .onAppear { MadeiraJIT.shared.active() }
+        .onReceive(launch.$step) { step in
+            // The JIT pool is acquired and checked before this transition.
+            if step == .startingRuntime { MadeiraJIT.shared.launchFinished() }
+        }
+        .onReceive(launch.$running) { running in
+            if !running { MadeiraJIT.shared.launchFinished() }
+        }
         // Why a launch did not end cleanly (here, or in the process before a restart),
         // or why Playport could not restart itself (UI/LaunchViews.swift, LaunchMessage).
         // A step that failed shows on the launch failure screen instead (PadModal).
