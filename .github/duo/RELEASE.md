@@ -1,5 +1,9 @@
 Community build of [Playport](https://github.com/playportdev/playport) for both Duo displays with touch controls, controller switching and offline compatibility reports.
 
+### Built-in JIT connection resets
+
+If the phone resets the connection during the initial readiness check (error 54), Playport waits briefly, checks the local pairing service and tries one fresh connection while the VPN route is active. A persistent reset now shows **Reset (54)** in **Settings → Setup check**. This preserves pairing and the cached disk image. Cellular-only JIT remains unverified. If the reset persists, join Wi-Fi or another phone’s hotspot before restarting Duo Loop.
+
 ### BioShock 2 on Steam
 
 For the original Steam edition (8850), Playport now opens the installed single-player game directly when it finds the expected 32-bit executable next to the launcher. This avoids a launcher crash before the game window opens. Game files stay unchanged. To restore the launcher, turn off **Options → Game → Direct single-player launch**. Multiplayer and other editions keep their usual launch paths. Gameplay still needs confirmation on a device.
@@ -28,7 +32,7 @@ Tap the game with three fingers or hold Home on a controller, then choose **Disp
 
 Existing per-game choices are preserved. Reset now selects Auto. Choose Fit at 100% to disable border detection, or use its Zoom adjustment for manual control. Fill crops the edges. Stretch lets you set width and height separately.
 
-Duo 0.5.6 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is six higher than the corresponding upstream release.
+Duo 0.5.7 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is seven higher than the corresponding upstream release.
 
 ### Feather
 

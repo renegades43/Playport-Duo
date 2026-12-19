@@ -209,7 +209,7 @@ enum BuiltInJit {
                 if let failure = withHelper(log: log, pairingFileProvided: pairingFile != nil,
                                             cancelled: interrupted, { helper, reply in
                     helper.prepare(pairingFile: try pairingFile ?? pairingData(), port: endpoint) { status, reason, txm in
-                        result = (status, reason, txm)
+                        result = (JitConnection.preparationStatus(status, reason: reason), reason, txm)
                         reply(nil)
                     }
                 }) {
@@ -222,10 +222,22 @@ enum BuiltInJit {
                     break
                 }
                 if result.0 == "ready" { verifiedPort.withLock { $0 = endpoint } }
-                guard attempt == 0, result.0 == "unreachable", !interrupted(), LocalDevVPN.tunnelUp,
-                      let alternate = JitConnection.alternatePort(status: result.0, current: endpoint,
-                                                                  local: playport_local_pairing_port()),
-                      !interrupted() else { break }
+                if result.0 == JitConnection.resetStatus {
+                    log("JIT preparation connection reset on port \(endpoint), attempt \(attempt + 1)")
+                }
+                guard attempt == 0, JitConnection.connectionFailed(result.0),
+                      !interrupted(), LocalDevVPN.tunnelUp else { break }
+                if result.0 == JitConnection.resetStatus {
+                    // Give a changing route time to settle. Stop if Play needs the helper.
+                    for _ in 0..<10 {
+                        if interrupted() { break }
+                        Thread.sleep(forTimeInterval: 0.1)
+                    }
+                    guard !interrupted(), LocalDevVPN.tunnelUp else { break }
+                }
+                guard let alternate = JitConnection.alternatePort(status: result.0, current: endpoint,
+                                                                   local: playport_local_pairing_port(), attempt: attempt),
+                      !interrupted(), LocalDevVPN.tunnelUp else { break }
                 port = alternate
             }
             done(result.0, result.1, result.2, neverRan)
@@ -436,7 +448,7 @@ final class BuiltInJitStatus: ObservableObject {
 
     @Published private(set) var pairingFile = BuiltInJit.hasPairingFile
     @Published private(set) var readiness = "not checked"
-    /// The helper's status, unformatted: "ready", "unreachable", "not ready",
+    /// The helper's status, unformatted: "ready", "unreachable", "connection reset", "not ready",
     /// "not checked" or "checking" (a release build's Settings words it).
     @Published private(set) var status = "not checked"
     @Published private(set) var detail: String?

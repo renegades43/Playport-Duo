@@ -10,6 +10,7 @@ public enum JitFailureReason: Equatable, Sendable {
     case helperMissing
     /// Lockdown refused the pairing file.
     case pairingRejected
+    case connectionReset
     case downloadFailed
     case developerMode
     case mountFailed
@@ -30,6 +31,8 @@ public enum JitFailureReason: Equatable, Sendable {
             self = .developerMode
         } else if has("mount") {
             self = .mountFailed
+        } else if has("connection reset by peer", "connectionreset", "econnreset") {
+            self = .connectionReset
         } else {
             self = .other(Self.shortened(raw))
         }
@@ -47,6 +50,7 @@ public enum JitFailureReason: Equatable, Sendable {
         switch self {
         case .helperMissing: "helper-missing"
         case .pairingRejected: "pairing-rejected"
+        case .connectionReset: "connection-reset"
         case .downloadFailed: "download-failed"
         case .developerMode: "developer-mode"
         case .mountFailed: "mount-failed"
@@ -58,6 +62,8 @@ public enum JitFailureReason: Equatable, Sendable {
         switch self {
         case .helperMissing: Self.helperMissingMessage
         case .pairingRejected: "This pairing file is not accepted: make a new one."
+        case .connectionReset:
+            "The phone’s debugging connection was reset (54). Join Wi-Fi or another phone’s hotspot, reconnect the VPN and tap Check JIT."
         case .downloadFailed: "Could not download the disk image: check the connection."
         case .developerMode: "Turn on Developer Mode."
         case .mountFailed: "The disk image did not mount: turn on Developer Mode, or download the disk image again."
@@ -74,9 +80,26 @@ public enum JitFailureReason: Equatable, Sendable {
 public enum JitConnection {
     public static let defaultPort: UInt16 = 49152
 
+    /// A successful socket probe can be followed by a reset during device preparation.
+    /// Keep this separate from ordinary timeouts so setup does not repeat its retry loop.
+    public static let resetStatus = "connection reset"
+
+    public static func preparationStatus(_ status: String, reason: String?) -> String {
+        guard status == "not ready" || status == "unreachable",
+              JitFailureReason(raw: reason, helperDidNotRun: false) == .connectionReset else { return status }
+        return resetStatus
+    }
+
+    public static func connectionFailed(_ status: String) -> Bool {
+        status == "unreachable" || status == resetStatus
+    }
+
     /// Only retry a pre-attach reachability failure. Use a locally advertised
     /// dynamic service or fall back to the default after a stale cached port.
-    public static func alternatePort(status: String, current: UInt16, local: UInt16) -> UInt16? {
+    public static func alternatePort(status: String, current: UInt16, local: UInt16, attempt: Int = 0) -> UInt16? {
+        guard attempt == 0 else { return nil }
+        // A reset merits one fresh session even if the service has not changed ports.
+        if status == resetStatus { return local >= defaultPort ? local : current }
         guard status == "unreachable" else { return nil }
         if local >= defaultPort && local != current { return local }
         return current == defaultPort ? nil : defaultPort
@@ -93,6 +116,9 @@ public enum JitConnection {
     }
 
     public static func advice(routed: Bool, reason: String?) -> String {
+        if JitFailureReason(raw: reason, helperDidNotRun: false) == .connectionReset {
+            return JitFailureReason.connectionReset.message
+        }
         guard routed else { return "There’s no VPN route to the phone. Connect LocalDevVPN or Duo Loop and try again." }
         let text = (reason ?? "").lowercased()
         if text.contains("permission denied") || text.contains("not permitted") || text.contains("policy denied") {

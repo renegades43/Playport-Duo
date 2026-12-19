@@ -180,8 +180,8 @@ final class JitSetup: ObservableObject {
                     }
                     return
                 }
-                self.offersRestart = status == "unreachable" && routed
-                self.fail(status == "unreachable"
+                self.offersRestart = JitConnection.connectionFailed(status) && routed
+                self.fail(JitConnection.connectionFailed(status)
                     ? JitConnection.advice(routed: routed, reason: BuiltInJitStatus.shared.detail)
                     : (BuiltInJitStatus.shared.failureReason?.message ?? "Game debugging could not be prepared.")
                         + " Tap Continue to try again.")

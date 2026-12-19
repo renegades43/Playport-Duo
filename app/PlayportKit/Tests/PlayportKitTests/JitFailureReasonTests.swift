@@ -3,6 +3,34 @@ import XCTest
 @testable import PlayportKit
 
 final class JitFailureReasonTests: XCTestCase {
+    func testConnectionResetDuringJitPreparation() {
+        let raw = #"Socket(Os { code: 54, kind: ConnectionReset, message: "Connection reset by peer" }) (idevice code 1)"#
+        XCTAssertEqual(reason(raw), .connectionReset)
+        XCTAssertEqual(reason(raw, ran: false), .helperMissing)
+        XCTAssertEqual(reason("ECONNRESET"), .connectionReset)
+        let status = JitConnection.preparationStatus("not ready", reason: raw)
+        XCTAssertEqual(status, JitConnection.resetStatus)
+        XCTAssertTrue(JitConnection.connectionFailed(status))
+        XCTAssertTrue(JitConnection.advice(routed: true, reason: raw).contains("54"))
+        XCTAssertFalse(JitConnection.canLaunch(status: status, age: 0, routed: true))
+        XCTAssertEqual(JitConnection.alternatePort(status: status, current: 49152, local: 50001), 50001)
+        for port: UInt16 in [0, 80, 50001] {
+            XCTAssertEqual(JitConnection.alternatePort(status: status, current: 50001, local: port), 50001)
+        }
+        XCTAssertNil(JitConnection.alternatePort(status: status, current: 50001, local: 50002, attempt: 1))
+        XCTAssertNil(JitConnection.retryDelay(status: status, retries: 0, routed: true))
+    }
+
+    func testResetDoesNotOverrideOtherFailuresOrCancellation() {
+        for prefix in ["Download failed", "InvalidPairRecord", "Failed to mount", "Developer Mode"] {
+            let raw = prefix + " (connection reset by peer)"
+            XCTAssertEqual(JitConnection.preparationStatus("not ready", reason: raw), "not ready")
+        }
+        XCTAssertEqual(JitConnection.preparationStatus("not checked", reason: "ConnectionReset"), "not checked")
+        XCTAssertEqual(JitConnection.preparationStatus("not ready", reason: "unrelated code: 54"), "not ready")
+        XCTAssertEqual(JitConnection.preparationStatus("unreachable", reason: "timed out"), "unreachable")
+    }
+
     func testPairingEndpointFallback() {
         for status in ["ready", "not ready", "not checked"] {
             XCTAssertNil(JitConnection.alternatePort(status: status, current: 49152, local: 50001))
@@ -85,7 +113,7 @@ final class JitFailureReasonTests: XCTestCase {
     }
 
     func testLogNamesAreDistinct() {
-        let all: [JitFailureReason] = [.helperMissing, .pairingRejected, .downloadFailed, .developerMode, .mountFailed, .other("")]
+        let all: [JitFailureReason] = [.helperMissing, .pairingRejected, .connectionReset, .downloadFailed, .developerMode, .mountFailed, .other("")]
         XCTAssertEqual(Set(all.map(\.logName)).count, all.count)
     }
 }

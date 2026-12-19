@@ -146,7 +146,7 @@ struct SetupCheckSettings: View {
         if builtIn.pairingFile, !builtIn.busy {
             PadRow(id: "set:setup:check", title: "Check JIT", hint: "Check") { builtIn.check() }
         }
-        if builtIn.pairingFile, !builtIn.busy, builtIn.status == "unreachable", LocalDevVPN.tunnelUp {
+        if builtIn.pairingFile, !builtIn.busy, JitConnection.connectionFailed(builtIn.status), LocalDevVPN.tunnelUp {
             PadRow(id: "set:setup:restartVPN", title: "Restart " + LocalDevVPN.name,
                    subtitle: "Turn the VPN off and back on, then check JIT again", subtitleLines: nil, hint: "Restart") {
                 vpnMessage = nil
@@ -170,6 +170,7 @@ struct SetupCheckSettings: View {
         if builtIn.busy { return "Checking…" }
         switch builtIn.status {
         case "ready": return "Ready"
+        case JitConnection.resetStatus: return "Reset (54)"
         case "unreachable": return "Can't connect"
         case "not ready": return "Not ready"
         default: return "Not checked yet"
@@ -180,7 +181,7 @@ struct SetupCheckSettings: View {
         if builtIn.detail?.hasPrefix("import failed") ?? false { return "That file is not a pairing file." }
         guard builtIn.pairingFile, !builtIn.busy else { return "Games need it to run fast" }
         switch builtIn.status {
-        case "unreachable": return JitConnection.advice(routed: LocalDevVPN.tunnelUp, reason: builtIn.detail)
+        case "unreachable", JitConnection.resetStatus: return JitConnection.advice(routed: LocalDevVPN.tunnelUp, reason: builtIn.detail)
         case "not ready":
             return (builtIn.failureReason?.message ?? "Playport could not prepare the phone.") + " Check again."
         default: return "Games need it to run fast"
