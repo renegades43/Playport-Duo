@@ -145,6 +145,27 @@ extension JitFailureReasonTests {
 }
 
 extension JitFailureReasonTests {
+    func testMadeiraGuideRequiresDuoLoopEditsOnlyForLoop() throws {
+        for loop in [false, true] {
+            for edited in [false, true] {
+                XCTAssertEqual(MadeiraShortcut.step(added: false, loop: loop, edited: edited), .install)
+                XCTAssertEqual(MadeiraShortcut.step(added: true, loop: loop, edited: edited),
+                               loop && !edited ? .editLoop : .test)
+            }
+        }
+        let editor = try XCTUnwrap(MadeiraShortcut.editor)
+        XCTAssertEqual(editor.absoluteString, "shortcuts://open-shortcut?name=Madeira%20JIT")
+        XCTAssertNil(MadeiraShortcut.Request().parse(editor))
+    }
+
+    func testMadeiraSetupNeverEnablesAfterPartialSuccess() {
+        for bits in 0..<16 {
+            XCTAssertEqual(MadeiraShortcut.canEnable(ready: bits & 1 != 0,
+                restoreAcknowledged: bits & 2 != 0, cellularReturned: bits & 4 != 0,
+                sameProvider: bits & 8 != 0), bits == 15)
+        }
+    }
+
     func testMadeiraRunsOnlyForOptedInCellularBuiltIn() {
         for bits in 0..<64 {
             let run = MadeiraShortcut.shouldRun(enabled: bits & 1 != 0, builtIn: bits & 2 != 0,

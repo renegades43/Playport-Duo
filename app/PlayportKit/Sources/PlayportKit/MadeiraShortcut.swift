@@ -5,6 +5,31 @@ import Foundation
 
 public enum MadeiraShortcut {
     public static let install = URL(string: "https://www.icloud.com/shortcuts/0cd955d14dd240e3aa3fed5fa9248a37")!
+    public static let name = "Madeira JIT"
+    public static var editor: URL? {
+        var link = URLComponents()
+        link.scheme = "shortcuts"
+        link.host = "open-shortcut"
+        link.queryItems = [URLQueryItem(name: "name", value: name)]
+        return link.url
+    }
+
+    public enum Step: Equatable, Sendable {
+        case install, editLoop, test
+    }
+
+    // Only explicit confirmations advance the guide. Opening a URL doesn't
+    // tell us whether the person actually installed or edited the shortcut.
+    public static func step(added: Bool, loop: Bool, edited: Bool) -> Step {
+        if !added { return .install }
+        return loop && !edited ? .editLoop : .test
+    }
+
+    public static func canEnable(ready: Bool, restoreAcknowledged: Bool,
+                                 cellularReturned: Bool, sameProvider: Bool) -> Bool {
+        ready && restoreAcknowledged && cellularReturned && sameProvider
+    }
+
     public static let start = "start cellular"
     public enum Restore: String, Sendable {
         case data = "done cellular"
@@ -23,7 +48,11 @@ public enum MadeiraShortcut {
 
     public static func shouldRun(enabled: Bool, builtIn: Bool, satisfied: Bool,
                                  cellular: Bool, wifi: Bool, wired: Bool) -> Bool {
-        enabled && builtIn && satisfied && cellular && !wifi && !wired
+        enabled && builtIn && cellularOnly(satisfied: satisfied, cellular: cellular, wifi: wifi, wired: wired)
+    }
+
+    public static func cellularOnly(satisfied: Bool, cellular: Bool, wifi: Bool, wired: Bool) -> Bool {
+        satisfied && cellular && !wifi && !wired
     }
 
     public enum Reply: Equatable, Sendable {
@@ -41,7 +70,7 @@ public enum MadeiraShortcut {
             link.host = "x-callback-url"
             link.path = "/run-shortcut"
             link.queryItems = [
-                URLQueryItem(name: "name", value: "Madeira JIT"),
+                URLQueryItem(name: "name", value: name),
                 URLQueryItem(name: "input", value: "text"),
                 URLQueryItem(name: "text", value: input)
             ] + ["success", "cancel", "error"].map {

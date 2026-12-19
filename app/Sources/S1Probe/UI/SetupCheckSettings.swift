@@ -23,6 +23,7 @@ import PlayportKit
 import SwiftUI
 
 struct SetupCheckSettings: View {
+    @ObservedObject private var madeira = MadeiraJIT.shared
     @ObservedObject private var builtIn = BuiltInJitStatus.shared
     @ObservedObject private var setup = JitSetup.shared
     @ObservedObject private var pairing = OnDevicePairing.shared
@@ -58,12 +59,6 @@ struct SetupCheckSettings: View {
                         subtitle: router.controller.map { "\($0.name) connected" } ?? "None connected; touch works too",
                         value: router.controller == nil ? "Optional" : "Ready")
         jitRows
-        PadRow(id: "set:setup:provider", title: "VPN app",
-               subtitle: "Tap to switch between LocalDevVPN and Duo Loop. Disconnect the old VPN first.",
-               subtitleLines: nil, value: useLoop ? "Duo Loop" : "LocalDevVPN", hint: "Switch") {
-            vpnMessage = nil
-            useLoop.toggle()
-        }
         PadRow(id: "set:setup:vpn", title: useLoop ? "Duo Loop" : "LocalDevVPN", subtitle: vpnMessage ?? "Connect the local tunnel and check JIT", subtitleLines: nil,
                value: tunnelUp.map { $0 ? "Route active" : "No route" } ?? "Checking…", accessory: .chevron,
                hint: "Connect") {
@@ -73,9 +68,6 @@ struct SetupCheckSettings: View {
                 if outcome == .connected, method == .builtIn, builtIn.pairingFile { builtIn.check() }
                 state.readTunnel()
             }
-        }
-        if #available(iOS 27, *), method == .builtIn {
-            MadeiraRows(loop: useLoop)
         }
         steamRow
         memoryRows
@@ -107,8 +99,23 @@ struct SetupCheckSettings: View {
         PadRow(id: "set:setup:jitMethod", title: "JIT method",
                subtitle: JitProvider.inLiveContainer ? "Playport runs inside LiveContainer" : nil,
                value: method.label, accessory: .chevron, hint: "Change") {
-            guard !TitleLaunch.shared.running else { return }
+            guard !TitleLaunch.shared.running, !madeira.busy, madeira.pending == nil else { return }
             JitMethodPicker.show()
+        }
+        PadRow(id: "set:setup:provider", title: "VPN app",
+               subtitle: madeira.enabled
+                 ? "Switching VPN apps turns off automatic Madeira JIT until you test again."
+                 : "Tap to switch between LocalDevVPN and Duo Loop. Disconnect the old VPN first.",
+               subtitleLines: nil, value: useLoop ? "Duo Loop" : "LocalDevVPN", hint: "Switch") {
+            vpnMessage = nil
+            guard !madeira.busy, madeira.pending == nil else { return }
+            madeira.enabled = false
+            madeira.resetGuide()
+            UserDefaults.standard.removeObject(forKey: "duo.madeira.loopEdited")
+            useLoop.toggle()
+        }.disabled(madeira.busy || madeira.pending != nil)
+        if #available(iOS 27, *), method == .builtIn || madeira.pending != nil {
+            MadeiraRows(loop: useLoop)
         }
         if method == .builtIn, !BuiltInJit.helperBundled {
             // Found before any check: the helper extension was removed (a re-signer, or
