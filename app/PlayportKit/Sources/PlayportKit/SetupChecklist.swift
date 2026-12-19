@@ -113,7 +113,7 @@ public enum SetupChecklist {
             let up = f.tunnelUp == true
             return SetupItem(step: step, done: up, title: "Local VPN",
                              detail: up ? "Connected. Keep it on while you play."
-                                 : f.tunnelUp == nil ? "Checking…" : "Connect LocalDevVPN or Duo Loop. Choose the VPN app in Settings → Setup check.",
+                                 : f.tunnelUp == nil ? "Checking…" : "Open LocalDevVPN or Duo Loop and approve the connection if asked.",
                              action: up ? nil : "Turn it on")
         case .memory:
             let on = f.memoryEntitled == true
@@ -227,5 +227,23 @@ public enum SetupChecklist {
             + " steam=\(f.steamSignedIn.map { $0 ? "signed-in" : "signed-out" } ?? "unknown")"
             + (f.steamSkipped ? " (not now)" : "")
             + (f.jit == .builtIn ? "" : " jit=\(f.jit.rawValue)")
+    }
+}
+
+/// The two supported app callbacks. An accepted URL does not establish VPN readiness.
+public enum VPNCompanion: String, Sendable {
+    case localDevVPN = "localdevvpn"
+    case duoLoop = "duoloop"
+
+    /// Only fall back when iOS rejects the URL. Never stop another provider.
+    @MainActor
+    public func open(stopping: Bool, using launch: (URL) async -> Bool) async -> VPNCompanion? {
+        let other: VPNCompanion = self == .duoLoop ? .localDevVPN : .duoLoop
+        let command = stopping ? "disable" : "enable"
+        for app in stopping ? [self] : [self, other] {
+            guard let url = URL(string: "\(app.rawValue)://\(command)?scheme=playport") else { continue }
+            if await launch(url) { return app }
+        }
+        return nil
     }
 }

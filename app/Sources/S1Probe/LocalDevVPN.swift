@@ -10,9 +10,9 @@
 //   about a second later, opens `playport://`, which brings Playport back.
 //   Playport's scheme (Info.plist CFBundleURLTypes) is that way back only: the
 //   app ignores what a URL carries (RootView; decision 0012).
-// - An open that fails means LocalDevVPN is not installed: its App Store page
-//   opens instead. No URL scheme is queried (the release check forbids
-//   LSApplicationQueriesSchemes, build/verify-ipa.py).
+// - Try the preferred provider first. If iOS cannot open it, an enable
+//   request may use the other installed companion. No store redirect or
+//   installed-app query is needed.
 // - The first enable may stop at LocalDevVPN's own "Add VPN Configurations"
 //   prompt; the caller then hears `.notConnected` and says so.
 // - `tunnelUp` reads the route only: the source address the phone picks for
@@ -20,6 +20,7 @@
 //   up; the JIT step then fails with its own message, as before.
 
 import Darwin
+import PlayportKit
 import SwiftUI
 import UIKit
 
@@ -30,13 +31,13 @@ enum LocalDevVPN {
         case connected
         /// Back within a minute, the tunnel still down after a bounded wait.
         case notConnected
-        /// LocalDevVPN did not open; its App Store page did.
+        /// iOS could not open the requested companion.
         case notInstalled
         /// Back after more than a minute: the player did something else meanwhile.
         case late
     }
 
-    static let appStore = URL(string: "https://apps.apple.com/app/id6755608044")!
+    static let openFailure = "Couldn’t open a VPN app. Open Duo Loop or LocalDevVPN manually, connect, then return to Playport."
     static let preference = "duoLoopVPN"
     static var usesLoop: Bool { UserDefaults.standard.bool(forKey: preference) }
     static var name: String { usesLoop ? "Duo Loop" : "LocalDevVPN" }
@@ -68,18 +69,22 @@ enum LocalDevVPN {
         guard pending == nil else { then(.notConnected); return }
         let request = Pending(stopping: stopping, then: then)
         pending = request
-        let loop = usesLoop
-        let scheme = loop ? "duoloop" : "localdevvpn"
-        let command = stopping ? "disable" : "enable"
-        let url = URL(string: "\(scheme)://\(command)?scheme=playport")!
+        let preferred: VPNCompanion = usesLoop ? .duoLoop : .localDevVPN
         Task {
-            let opened = await UIApplication.shared.open(url, options: [:])
+            let opened = await preferred.open(stopping: stopping) { url in
+                guard pending?.id == request.id else { return false }
+                return await UIApplication.shared.open(url, options: [:])
+            }
             guard pending?.id == request.id else { return }
-            if !opened {
+            guard let opened else {
+                settling?.cancel()
+                settling = nil
                 pending = nil
-                if !stopping && !loop { _ = await UIApplication.shared.open(appStore, options: [:]) }
                 then(.notInstalled)
                 return
+            }
+            if opened != preferred {
+                UserDefaults.standard.set(opened == .duoLoop, forKey: preference)
             }
             // A split window may stay active throughout the switch.
             try? await Task.sleep(for: .seconds(2))

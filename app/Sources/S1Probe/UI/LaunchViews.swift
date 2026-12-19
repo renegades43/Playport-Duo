@@ -364,8 +364,12 @@ final class LaunchFailureSession: ObservableObject {
         }
     }
 
+    @Published private(set) var vpnMessage: String?
+
     func turnOnVPN() {
-        LocalDevVPN.connect { _ in
+        vpnMessage = nil
+        LocalDevVPN.connect { [weak self] outcome in
+            if outcome == .notInstalled { self?.vpnMessage = LocalDevVPN.openFailure }
             LaunchFailureSession.refresh()
         }
     }
@@ -393,7 +397,9 @@ struct LaunchFailureView: View {
                         LaunchSteps(current: m.step ?? .jit, failed: m.step ?? .jit, dependencies: m.installedDependencies == true) {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(jitGuidance ?? m.text)
-                                if jitGuidance == nil {
+                                if let message = session.vpnMessage {
+                                    Text(message).foregroundStyle(PP.accent)
+                                } else if jitGuidance == nil {
                                     Text(LaunchFix.failed(m.step ?? .jit, tunnelUp: session.tunnelUp)).foregroundStyle(PP.accent)
                                 }
                             }

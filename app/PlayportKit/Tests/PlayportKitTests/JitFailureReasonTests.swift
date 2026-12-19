@@ -89,3 +89,29 @@ final class JitFailureReasonTests: XCTestCase {
         XCTAssertEqual(Set(all.map(\.logName)).count, all.count)
     }
 }
+
+extension JitFailureReasonTests {
+    @MainActor
+    func testVPNOpensPreferredOrInstalledCompanion() async {
+        for first in [VPNCompanion.localDevVPN, .duoLoop] {
+            let other: VPNCompanion = first == .duoLoop ? .localDevVPN : .duoLoop
+            let enable = "\(first.rawValue)://enable?scheme=playport"
+            for success in 1...3 {
+                var attempts: [String] = []
+                let result = await first.open(stopping: false) { url in
+                    attempts.append(url.absoluteString)
+                    return attempts.count == success
+                }
+                XCTAssertEqual(result, success == 1 ? first : success == 2 ? other : nil)
+                XCTAssertEqual(attempts, success == 1 ? [enable] : [enable, "\(other.rawValue)://enable?scheme=playport"])
+            }
+            var stops: [String] = []
+            let stopped = await first.open(stopping: true) { url in
+                stops.append(url.absoluteString)
+                return false
+            }
+            XCTAssertNil(stopped)
+            XCTAssertEqual(stops, ["\(first.rawValue)://disable?scheme=playport"])
+        }
+    }
+}

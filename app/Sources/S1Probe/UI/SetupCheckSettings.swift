@@ -29,6 +29,7 @@ struct SetupCheckSettings: View {
     @ObservedObject private var router = PadRouter.shared
     @ObservedObject private var state = SetupState.shared
     @EnvironmentObject private var model: SteamAccountModel
+    @State private var vpnMessage: String?
     @State private var reading = MemoryLimit.read()
     /// Read for its changes only; JitProvider.method is the choice.
     @AppStorage(JitMethod.key) private var storedMethod = ""
@@ -60,12 +61,15 @@ struct SetupCheckSettings: View {
         PadRow(id: "set:setup:provider", title: "VPN app",
                subtitle: "Tap to switch between LocalDevVPN and Duo Loop. Disconnect the old VPN first.",
                subtitleLines: nil, value: useLoop ? "Duo Loop" : "LocalDevVPN", hint: "Switch") {
+            vpnMessage = nil
             useLoop.toggle()
         }
-        PadRow(id: "set:setup:vpn", title: useLoop ? "Duo Loop" : "LocalDevVPN", subtitle: "Connect the local tunnel and check JIT",
+        PadRow(id: "set:setup:vpn", title: useLoop ? "Duo Loop" : "LocalDevVPN", subtitle: vpnMessage ?? "Connect the local tunnel and check JIT", subtitleLines: nil,
                value: tunnelUp.map { $0 ? "Route active" : "No route" } ?? "Checking…", accessory: .chevron,
                hint: "Connect") {
+            vpnMessage = nil
             LocalDevVPN.connect { outcome in
+                if outcome == .notInstalled { vpnMessage = LocalDevVPN.openFailure }
                 if outcome == .connected, method == .builtIn, builtIn.pairingFile { builtIn.check() }
                 state.readTunnel()
             }
@@ -145,7 +149,9 @@ struct SetupCheckSettings: View {
         if builtIn.pairingFile, !builtIn.busy, builtIn.status == "unreachable", LocalDevVPN.tunnelUp {
             PadRow(id: "set:setup:restartVPN", title: "Restart " + LocalDevVPN.name,
                    subtitle: "Turn the VPN off and back on, then check JIT again", subtitleLines: nil, hint: "Restart") {
+                vpnMessage = nil
                 LocalDevVPN.restart { outcome in
+                    if outcome == .notInstalled { vpnMessage = "Couldn’t open the selected app. Check VPN app above." }
                     state.readTunnel()
                     if outcome == .connected { builtIn.check() }
                 }

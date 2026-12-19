@@ -140,7 +140,7 @@ final class JitSetup: ObservableObject {
                 self.phase = .vpn
                 self.advance()
             case .notInstalled:
-                self.fail("Open \(LocalDevVPN.name) once to allow its VPN configuration, then return and tap Continue.")
+                self.fail(LocalDevVPN.openFailure)
             case .notConnected:
                 self.fail("Check that only \(LocalDevVPN.name) is connected and tap Continue.")
             case .late:

@@ -395,9 +395,11 @@ struct SetupView: View {
                 SettingsImport.requests.send()
             }
         case .vpn:
+            state.message = nil
             LocalDevVPN.connect { outcome in
-                SetupState.log("LocalDevVPN: \(outcome)")
-                if outcome != .notInstalled, BuiltInJitStatus.shared.pairingFile { BuiltInJitStatus.shared.check() }
+                SetupState.log("\(LocalDevVPN.name): \(outcome)")
+                if outcome == .notInstalled { SetupState.shared.message = LocalDevVPN.openFailure }
+                if outcome == .connected, BuiltInJitStatus.shared.pairingFile { BuiltInJitStatus.shared.check() }
                 SetupState.shared.readTunnel()
             }
         case .memory:

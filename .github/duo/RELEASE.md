@@ -9,7 +9,7 @@ Home and Library now use larger game cards that adapt to the current window. Sea
 **Duo Loop** is an optional independent companion based on [renegades43/LocalDevVPN](https://github.com/renegades43/LocalDevVPN/tree/888923552b94d112f2779cce50f45a94c6ebdcc2), [jkcoxson/LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN) and StosVPN by the SideStore Team. Its source and licenses are in DuoLoop-source.tar.gz. It uses a distinct app ID and URL scheme. Only install it if your profiles support packet tunnels. Sign both the app and TunnelProv on your device with packet tunnel support and retain the app’s VPN permission.
 
 1. Disconnect your old VPN. Open Duo Loop, approve its configuration and connect. Tap **Test tunnel** to check the running extension and its addresses.
-2. Open Playport → Settings → Setup check. Tap **VPN app** to select Duo Loop. LocalDevVPN remains the default.
+2. Open Playport → Settings → Setup check. Tap **VPN app** to select Duo Loop. LocalDevVPN is the initial choice. **Turn it on** opens your selected app. If iOS cannot open it, Playport tries the other companion and remembers the one it opens. There is no automatic App Store redirect.
 3. Tap **Check JIT** or pair this iPhone first if prompted. After a connection failure Playport checks for the pairing service advertised locally on this phone. A responding tunnel alone does not confirm JIT readiness.
 
 ### Folded layout and game debugging

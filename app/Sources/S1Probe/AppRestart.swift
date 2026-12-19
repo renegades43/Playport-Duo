@@ -117,7 +117,7 @@ final class AppRestart: ObservableObject {
             askedVPN = true
             LocalDevVPN.connect { outcome in
                 if outcome == .notInstalled {
-                    AppRestart.shared.failed("LocalDevVPN is not installed", r)
+                    AppRestart.shared.failed("Couldn’t open Duo Loop or LocalDevVPN", r)
                 } else {
                     AppRestart.shared.send(r)
                 }
@@ -151,9 +151,9 @@ final class AppRestart: ObservableObject {
         let why = failure ?? "the phone replied, but did not restart Playport"
         Self.log("failed: \(why)")
         #if PLAYPORT_RELEASE
-        let detail = "Check that LocalDevVPN is connected. To play again, close Playport and reopen it from the Home Screen."
+        let detail = "Check that the local VPN is connected. To play again, close Playport and reopen it from the Home Screen."
         #else
-        let detail = "\(why). Check that LocalDevVPN is connected. To play again, close Playport and reopen it from the Home Screen."
+        let detail = "\(why). Check that the local VPN is connected. To play again, close Playport and reopen it from the Home Screen."
         #endif
         let game = r.notice.map { "\n\n\($0.title): \($0.text)" } ?? ""
         TitleLaunch.shared.message = LaunchMessage(title: "Playport could not restart itself", text: detail + game)
