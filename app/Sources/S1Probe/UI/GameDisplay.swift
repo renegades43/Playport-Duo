@@ -8,6 +8,7 @@ extension Display.Scaling {
 
     var explanation: String {
         switch self {
+        case .auto: "Trim black borders and keep the picture proportional."
         case .fit: "Keep the whole picture at 100%."
         case .fill: "Crop the edges to fill the screen."
         case .stretch: "Resize each side independently."
@@ -17,7 +18,7 @@ extension Display.Scaling {
 
 extension Display.Presentation {
     func selecting(_ newMode: Display.Scaling) -> Self {
-        newMode == mode ? self : Self(mode: newMode, percent: percent)
+        newMode == mode ? self : Self(mode: newMode)
     }
 
     func zoomed(to amount: Int, vertical: Bool) -> Self {
@@ -26,6 +27,7 @@ extension Display.Presentation {
     }
 
     var summary: String {
+        if mode == .auto { return mode.label }
         let size = percent == verticalPercent ? "\(percent)%" : "\(percent)×\(verticalPercent)%"
         return "\(mode.label) · \(size)"
     }
@@ -80,14 +82,14 @@ struct GameDisplayRows: View {
                value: value.mode.label, accessory: .chevron, changed: changed, style: .plain,
                reset: changed ? { store.save(Display.Presentation(), for: titleID) } : nil) {
             PadModal.shared.picker(
-                title: "Display mode", context: context, note: "Zoom can remove borders drawn by the game.",
+                title: "Display mode", context: context, note: "Auto checks the game for black borders. Fit shows the original frame.",
                 options: Display.Scaling.allCases.map { PadOption(id: $0.rawValue, label: $0.label, detail: $0.explanation) },
                 selected: value.mode.rawValue) { raw in
                     guard let mode = Display.Scaling(rawValue: raw) else { return }
                     store.save(value.selecting(mode), for: titleID)
                 }
         }
-        zoomRow(value, vertical: false)
+        if value.mode != .auto { zoomRow(value, vertical: false) }
         if value.mode == .stretch { zoomRow(value, vertical: true) }
     }
 
@@ -109,6 +111,7 @@ struct GameDisplayRows: View {
 
 /// A small panel over the paused frame. The rest of the game stays visible.
 struct LiveGameDisplay: View {
+    @Environment(\.usesGamepad) private var gamepad
     @ObservedObject private var store = GameDisplay.shared
     @ObservedObject private var model = InGameMenu.shared
     private var id: String? { TitleLaunch.shared.titleID }
@@ -124,7 +127,7 @@ struct LiveGameDisplay: View {
                             model.displayRow = 0
                             store.save(value.selecting(mode), for: id)
                         } label: {
-                            Text(mode.label).frame(maxWidth: .infinity, minHeight: 42)
+                            Text(mode.label).lineLimit(1).minimumScaleFactor(0.85).frame(maxWidth: .infinity, minHeight: 48)
                                 .foregroundStyle(mode == value.mode ? PP.background : PP.text)
                                 .background(mode == value.mode ? PP.text : PP.background, in: Capsule())
                                 .contentShape(Rectangle())
@@ -132,21 +135,23 @@ struct LiveGameDisplay: View {
                     }
                 }
                 .padding(3).overlay { ring(0) }
-                Text(value.mode.explanation).foregroundStyle(PP.muted).font(.footnote)
-                adjustment(vertical: false)
+                Text(value.mode.explanation).foregroundStyle(PP.soft).font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.center)
+                if value.mode != .auto { adjustment(vertical: false) }
                 if value.mode == .stretch { adjustment(vertical: true) }
                 HStack {
-                    Button("Reset") { model.press(.y) }.foregroundStyle(PP.accent)
-                    Spacer()
-                    Button("Back") { model.press(.b) }
-                    Spacer()
-                    Button("Resume") { model.resume() }.foregroundStyle(PP.accent)
+                    Button { model.press(.y) } label: { Text("Reset").frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle()) }
+                    Button { model.press(.b) } label: { Text("Back").frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle()) }
+                    Button { model.resume() } label: {
+                        Text("Resume").frame(maxWidth: .infinity, minHeight: 48)
+                            .foregroundStyle(PP.onAccent).background(PP.accent, in: Capsule())
+                    }
                 }
                 .frame(minHeight: 44).padding(.horizontal, 10)
             }
             .font(.system(size: 15, weight: .semibold)).foregroundStyle(PP.text)
             .buttonStyle(.plain)
-            .padding(12).frame(maxWidth: 410)
+            .padding(12).frame(maxWidth: 480)
             .background(PP.surface.opacity(0.96), in: RoundedRectangle(cornerRadius: 20))
             .padding(.horizontal, 12)
             .padding(.bottom, 12)
@@ -155,7 +160,7 @@ struct LiveGameDisplay: View {
 
     private func ring(_ row: Int) -> some View {
         RoundedRectangle(cornerRadius: 14)
-            .stroke(model.displayRow == row ? PP.accent : Color.clear, lineWidth: 2)
+            .stroke(gamepad && model.displayRow == row ? PP.accent : Color.clear, lineWidth: 2)
             .allowsHitTesting(false)
     }
 

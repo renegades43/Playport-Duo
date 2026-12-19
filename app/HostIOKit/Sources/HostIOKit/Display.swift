@@ -55,7 +55,86 @@ public enum Display {
     }
 
     public enum Scaling: String, CaseIterable, Sendable {
-        case fit, fill, stretch
+        case auto, fit, fill, stretch
+    }
+
+    /// Black margins measured in the guest drawable, before the system adds
+    /// any letterboxing. A sample is a set of complete scan lines on each axis.
+    public struct Borders: Equatable, Sendable {
+        public static let lines = 24
+        public let width: Int
+        public let height: Int
+        public let x: Int
+        public let y: Int
+
+        public static func line(_ i: Int, across length: Int) -> Int {
+            (2 * i + 1) * length / (2 * lines)
+        }
+
+        /// Read peak RGB (not alpha). Require opposite edges to agree on
+        /// many scan lines. Never skip a nearer lit pixel, including a HUD.
+        public static func measure(width: Int, height: Int,
+                                   peak: (_ horizontal: Bool, _ line: Int, _ pixel: Int) -> UInt8) -> Borders? {
+            guard width >= 64, height >= 64 else { return nil }
+            var lit = false
+            func inset(horizontal: Bool, length: Int) -> Int {
+                let limit = length / 3
+                func edge(_ line: Int, reverse: Bool) -> Int {
+                    for i in 0...limit {
+                        let value = peak(horizontal, line, reverse ? length - 1 - i : i)
+                        if value > 3 {
+                            if value >= 12 { lit = true }
+                            return i
+                        }
+                    }
+                    return length
+                }
+                var near = length
+                var pairs = [Int]()
+                for line in 0..<lines {
+                    let first = edge(line, reverse: false)
+                    let last = edge(line, reverse: true)
+                    near = min(near, first, last)
+                    pairs.append(max(first, last))
+                }
+                guard near >= max(3, length / 100), near <= limit else { return 0 }
+                let paired = pairs.filter { $0 <= near + 4 }.count
+                return paired >= lines / 4 ? near : 0
+            }
+            let x = inset(horizontal: true, length: width)
+            let y = inset(horizontal: false, length: height)
+            guard lit else { return nil }
+            return Borders(width: width, height: height, x: x, y: y)
+        }
+
+        /// Fit the visible area. The transform still acts on the *whole*
+        /// drawable, so touches keep their original guest coordinates.
+        public func magnification(contentWidth cw: Double, contentHeight ch: Double,
+                                  width w: Double, height h: Double) -> Double {
+            guard cw == Double(width), ch == Double(height), w > 0, h > 0 else { return 1 }
+            let fit = min(w / cw, h / ch)
+            let visible = min(w / Double(width - 2 * x), h / Double(height - 2 * y))
+            return max(1, min(2, visible / fit))
+        }
+    }
+
+    public struct BorderTracker: Sendable {
+        public private(set) var current: Borders?
+        private var candidate: Borders?
+        public init() {}
+
+        /// Zoom in only after confirmation. A fade gives no new evidence.
+        /// Restore the whole frame immediately when its edges become active.
+        public mutating func observe(_ sample: Borders?) {
+            guard let sample else { return }
+            if let prior = current,
+               sample.width != prior.width || sample.height != prior.height ||
+               sample.x < prior.x || sample.y < prior.y {
+                current = nil
+            }
+            if sample == candidate { current = sample }
+            candidate = sample
+        }
     }
 
     /// Placement of the entire guest texture, including cropped pixels. Both
@@ -68,23 +147,23 @@ public enum Display {
         public var verticalZoom: Double { Double(verticalPercent) / 100 }
         public var zoom: Double { Double(percent) / 100 }
 
-        public init(mode: Scaling = .fit, percent: Int = 100, verticalPercent: Int? = nil) {
+        public init(mode: Scaling = .auto, percent: Int = 100, verticalPercent: Int? = nil) {
             self.mode = mode
-            self.percent = min(200, max(100, percent))
+            self.percent = mode == .auto ? 100 : min(200, max(100, percent))
             self.verticalPercent = mode == .stretch ? min(200, max(100, verticalPercent ?? percent)) : self.percent
         }
 
         public func picture(contentWidth cw: Double, contentHeight ch: Double,
-                            width: Double, height: Double) -> TouchRect {
+                            width: Double, height: Double, autoZoom: Double = 1) -> TouchRect {
             var w = width, h = height
             if mode != .stretch, cw > 0, ch > 0, width > 0, height > 0 {
                 let x = width / cw, y = height / ch
-                let scale = mode == .fit ? min(x, y) : max(x, y)
+                let scale = mode == .fill ? max(x, y) : min(x, y)
                 w = cw * scale
                 h = ch * scale
             }
-            w *= zoom
-            h *= verticalZoom
+            w *= mode == .auto ? autoZoom : zoom
+            h *= mode == .auto ? autoZoom : verticalZoom
             return TouchRect(x: (width - w) / 2, y: (height - h) / 2, width: w, height: h)
         }
     }

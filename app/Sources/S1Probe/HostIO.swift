@@ -935,7 +935,14 @@ final class PacedMetalLayer: CAMetalLayer {
             }
             guard let t = (d as? CAMetalDrawable)?.texture else { return }
             if d.presentedTime > 0 {
-                Self.presentedSize.withLock { $0 = CGSize(width: t.width, height: t.height) }
+                let size = CGSize(width: t.width, height: t.height)
+                let changed = Self.presentedSize.withLock { previous in
+                    defer { previous = size }
+                    return previous != size
+                }
+                if changed {
+                    DispatchQueue.main.async { GameSurfaceView.current?.resetBorders() }
+                }
             }
             let readable = Self.readable(t)
             Self.shown.withLockUnchecked { $0 = readable }
@@ -943,6 +950,63 @@ final class PacedMetalLayer: CAMetalLayer {
         #endif
         if let then = Self.firstFrame.withLockUnchecked({ h in defer { h = nil }; return h }) { then() }
         return drawable
+    }
+}
+
+/// Sample the drawable before Playport overlays its controls. Copy only
+/// sparse rows and columns on the GPU, then inspect them off the UI thread.
+/// A buffer belongs to one submission, read only after GPU completion.
+private struct BorderSample: @unchecked Sendable {
+    let buffer: any MTLBuffer
+    let width: Int
+    let height: Int
+    let rowPitch: Int
+    static let columnPitch = 256
+
+    func measure() -> Display.Borders? {
+        let bytes = buffer.contents().assumingMemoryBound(to: UInt8.self)
+        let columns = rowPitch * Display.Borders.lines
+        return Display.Borders.measure(width: width, height: height) { horizontal, line, pixel in
+            let start = horizontal ? line * rowPitch + pixel * 4
+                                   : columns + (line * height + pixel) * Self.columnPitch
+            return max(bytes[start], bytes[start + 1], bytes[start + 2])
+        }
+    }
+
+    @MainActor
+    static func read(_ texture: any MTLTexture, on queue: any MTLCommandQueue) async -> Display.Borders? {
+        switch texture.pixelFormat {
+        case .bgra8Unorm, .bgra8Unorm_srgb, .rgba8Unorm, .rgba8Unorm_srgb: break
+        default: return nil
+        }
+        let w = texture.width, h = texture.height
+        guard (64...4096).contains(w), (64...4096).contains(h), texture.sampleCount == 1,
+              !texture.isFramebufferOnly, texture.storageMode != .memoryless,
+              texture.textureType == .type2D || texture.textureType == .type2DArray else { return nil }
+        let pitch = ((w * 4 + 255) / 256) * 256
+        let lines = Display.Borders.lines
+        let size = (pitch + h * columnPitch) * lines
+        guard let buffer = texture.device.makeBuffer(length: size, options: .storageModeShared),
+              let commands = queue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder() else { return nil }
+        for i in 0..<lines {
+            let y = Display.Borders.line(i, across: h), x = Display.Borders.line(i, across: w)
+            blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: y, z: 0),
+                      sourceSize: MTLSize(width: w, height: 1, depth: 1), to: buffer,
+                      destinationOffset: i * pitch, destinationBytesPerRow: pitch, destinationBytesPerImage: 0)
+            blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: x, y: 0, z: 0),
+                      sourceSize: MTLSize(width: 1, height: h, depth: 1), to: buffer,
+                      destinationOffset: lines * pitch + i * h * columnPitch,
+                      destinationBytesPerRow: columnPitch, destinationBytesPerImage: 0)
+        }
+        blit.endEncoding()
+        let sample = BorderSample(buffer: buffer, width: w, height: h, rowPitch: pitch)
+        return await withCheckedContinuation { continuation in
+            commands.addCompletedHandler { result in
+                guard result.status == .completed else { continuation.resume(returning: nil); return }
+                DispatchQueue.global(qos: .utility).async { continuation.resume(returning: sample.measure()) }
+            }
+            commands.commit()
+        }
     }
 }
 
@@ -963,6 +1027,10 @@ private final class GamePictureView: UIView {
 final class GameSurfaceView: UIView {
     private let imageView = GamePictureView(frame: .zero)
     private var presentation = Display.Presentation()
+    private var borderTask: Task<Void, Never>?
+    private var borderQueue: (any MTLCommandQueue)?
+    private var borders = Display.BorderTracker()
+    private var autoZoom = 1.0
     override var canBecomeFirstResponder: Bool { true }
     override var editingInteractionConfiguration: UIEditingInteractionConfiguration { .none }
     private var registered = false
@@ -1030,13 +1098,68 @@ final class GameSurfaceView: UIView {
         }
         OnScreenControls.shared.releaseAll()
         presentation = value
+        borders = Display.BorderTracker()
+        autoZoom = 1
         UIView.performWithoutAnimation {
             switch value.mode {
-            case .fit: imageView.layer.contentsGravity = .resizeAspect
+            case .auto, .fit: imageView.layer.contentsGravity = .resizeAspect
             case .fill: imageView.layer.contentsGravity = .resizeAspectFill
             case .stretch: imageView.layer.contentsGravity = .resize
             }
             imageView.transform = CGAffineTransform(scaleX: value.zoom, y: value.verticalZoom)
+        }
+        monitorBorders()
+    }
+
+    fileprivate func resetBorders() {
+        guard presentation.mode == .auto else { return }
+        borders = Display.BorderTracker()
+        applyAutoZoom()
+        monitorBorders()
+    }
+
+    private func monitorBorders() {
+        borderTask?.cancel()
+        borderTask = nil
+        guard window != nil, presentation.mode == .auto else {
+            borderQueue = nil
+            return
+        }
+        borderTask = Task { [weak self] in
+            while !Task.isCancelled, self != nil {
+                await self?.scanBorders()
+                let delay = self?.borders.current == nil ? 350 : 1000
+                try? await Task.sleep(for: .milliseconds(delay))
+            }
+        }
+    }
+
+    private func scanBorders() async {
+        guard UIApplication.shared.applicationState == .active else { return }
+        applyAutoZoom()
+        guard let texture = PacedMetalLayer.lastPresented,
+              PacedMetalLayer.pictureSize == CGSize(width: texture.width, height: texture.height) else { return }
+        if borderQueue?.device !== texture.device { borderQueue = texture.device.makeCommandQueue() }
+        guard let queue = borderQueue else { return }
+        let sample = await BorderSample.read(texture, on: queue)
+        guard !Task.isCancelled, presentation.mode == .auto, window != nil else { return }
+        borders.observe(sample)
+        applyAutoZoom()
+    }
+
+    private func applyAutoZoom() {
+        guard presentation.mode == .auto else { return }
+        let d = PacedMetalLayer.pictureSize
+        let zoom = borders.current?.magnification(contentWidth: d.width, contentHeight: d.height,
+                                                  width: bounds.width, height: bounds.height) ?? 1
+        guard zoom != autoZoom else { return }
+        if let touch = gameTouch {
+            route(touch.location(in: self), phase: .cancelled)
+            gameTouch = nil
+        }
+        autoZoom = zoom
+        UIView.performWithoutAnimation {
+            imageView.transform = CGAffineTransform(scaleX: zoom, y: zoom)
         }
     }
 
@@ -1046,6 +1169,7 @@ final class GameSurfaceView: UIView {
         CATransaction.setDisableActions(true)
         imageView.bounds = CGRect(origin: .zero, size: bounds.size)
         imageView.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        applyAutoZoom()
         if let scale = window?.screen.nativeScale, imageView.contentScaleFactor != scale {
             imageView.contentScaleFactor = scale
         }
@@ -1079,14 +1203,15 @@ final class GameSurfaceView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        guard let window else { return }
+        guard let window else { monitorBorders(); return }
         // UIKit does not automatically give a custom CAMetalLayer-backed view
         // the screen's pixel scale. Vulkan WSI measures bounds * contentsScale;
         // leaving it at 1 makes a native-pixel swapchain permanently suboptimal
         // (912x420 points versus 2736x1260 pixels on a 3x screen).
         contentScaleFactor = window.screen.nativeScale
         imageView.contentScaleFactor = window.screen.nativeScale
-        presentPicture(GameDisplay.shared.value(for: TitleLaunch.shared.titleID))
+        let saved = GameDisplay.shared.value(for: TitleLaunch.shared.titleID)
+        if saved == presentation { monitorBorders() } else { presentPicture(saved) }
         // Keep the Duo in its current orientation when attaching the game surface.
         window.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
         if !Panel.rotatesFreely(window.screen) {
@@ -1147,7 +1272,7 @@ final class GameSurfaceView: UIView {
         let shown = PacedMetalLayer.pictureSize
         let d = shown == .zero ? ((imageView.layer as? CAMetalLayer)?.drawableSize ?? bounds.size) : shown
         let r = presentation.picture(contentWidth: d.width, contentHeight: d.height,
-                                     width: bounds.width, height: bounds.height)
+                                     width: bounds.width, height: bounds.height, autoZoom: autoZoom)
         return CGRect(x: r.x, y: r.y, width: r.width, height: r.height)
     }
 

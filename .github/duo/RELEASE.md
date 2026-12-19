@@ -20,9 +20,11 @@ Built-in JIT checks that the debugging service responds before starting a game. 
 
 ### Display controls
 
-Tap the game with three fingers or hold Home on a controller, then choose **Display**. Fit keeps the picture proportional. Fill crops the edges. Stretch lets you set width and height separately. Zoom removes extra borders inside the game image. Reset returns to Fit at 100%. Each game saves its own settings under Options → Graphics.
+Tap the game with three fingers or hold Home on a controller, then choose **Display → Auto → Resume**. Auto fits the largest proportional image it can identify from matching black borders in the game frame. It samples supported 8-bit Metal frames locally, before the touch controls are drawn. It leaves room above and below a widescreen game on the unfolded Duo. If the frame cannot be read, Auto starts with the whole picture.
 
-Duo 0.5.4 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is four higher than the corresponding upstream release.
+Existing per-game choices are preserved. Reset now selects Auto. Choose Fit at 100% to disable border detection, or use its Zoom adjustment for manual control. Fill crops the edges. Stretch lets you set width and height separately.
+
+Duo 0.5.5 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is five higher than the corresponding upstream release.
 
 ### Feather
 

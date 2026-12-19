@@ -184,7 +184,7 @@ final class InGameMenu: ObservableObject {
             displayRow = 0
             store.save(Display.Presentation(), for: id)
         case .up: displayRow = max(0, displayRow - 1)
-        case .down: displayRow = min(value.mode == .stretch ? 2 : 1, displayRow + 1)
+        case .down: displayRow = min(value.mode == .auto ? 0 : value.mode == .stretch ? 2 : 1, displayRow + 1)
         case .left, .right, .a:
             let by = button == .left ? -1 : 1
             if displayRow == 0 {
