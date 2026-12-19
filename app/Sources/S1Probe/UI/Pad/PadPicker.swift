@@ -68,6 +68,7 @@ final class PadPickerSession: ObservableObject {
 }
 
 struct PadPickerPanel: View {
+    @Environment(\.usesGamepad) private var usesGamepad
     @Environment(\.compactWindow) private var compact
     @ObservedObject var session: PadPickerSession
 
@@ -77,14 +78,16 @@ struct PadPickerPanel: View {
             Color(hex: 0x05070A).opacity(0.72).ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { session.press(.b) }
-            if compact {
+            if compact || !usesGamepad {
                 VStack(spacing: 4) {
                     panel
-                    Button("Back") { session.press(.b) }
-                        .font(.body.weight(.semibold)).foregroundStyle(PP.text)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(PP.raised, in: Capsule())
+                    Button { session.press(.b) } label: {
+                        Text("Back").font(.body.weight(.semibold)).foregroundStyle(PP.text)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(PP.raised, in: Capsule())
+                    }.buttonStyle(.plain).padding(.horizontal, 16)
                 }
+                .frame(maxWidth: 560)
                 .padding(.bottom, 16)
                 .background(PP.surface.ignoresSafeArea())
             } else {
@@ -109,7 +112,7 @@ struct PadPickerPanel: View {
     private var panel: some View {
         VStack(alignment: .leading, spacing: 3) {
             if let context = session.context {
-                Text(context).font(.system(size: 12)).foregroundStyle(PP.muted).padding(.horizontal, 14)
+                Text(context).font(.system(size: usesGamepad ? 12 : 15)).foregroundStyle(PP.muted).padding(.horizontal, 14)
             }
             Text(session.title).font(PP.display(22)).foregroundStyle(PP.text)
                 .padding(.horizontal, 14).padding(.bottom, 8)
@@ -118,15 +121,15 @@ struct PadPickerPanel: View {
                     VStack(spacing: 3) {
                         ForEach(session.options.indices, id: \.self) { i in
                             if let section = session.options[i].section, i == 0 || session.options[i - 1].section != section {
-                                Text(section).font(.system(size: 12, weight: .semibold)).foregroundStyle(PP.muted)
+                                Text(section).font(.system(size: usesGamepad ? 12 : 15, weight: .semibold)).foregroundStyle(PP.muted)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 14).padding(.top, i == 0 ? 0 : 10).padding(.bottom, 2)
                             }
-                            row(session.options[i], on: session.cursor == i).id(i)
+                            row(session.options[i], on: usesGamepad && session.cursor == i).id(i)
                                 .onTapGesture { session.pick(i) }
                         }
                         if let note = session.note {
-                            Text(note).font(.system(size: 12)).foregroundStyle(PP.muted).lineSpacing(3)
+                            Text(note).font(.system(size: usesGamepad ? 12 : 15)).foregroundStyle(PP.muted).lineSpacing(3)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 14).padding(.top, 10)
                         }
@@ -151,7 +154,7 @@ struct PadPickerPanel: View {
                 .strokeBorder(on ? (current ? PP.background : Color(hex: 0x3A4452)) : (current ? PP.accent : Color(hex: 0x4A5667)),
                               lineWidth: current ? 5 : 2)
                 .frame(width: 16, height: 16)
-            if compact {
+            if compact || !usesGamepad {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(o.label).font(.body.weight(.medium))
                     if let d = o.detail { Text(d).font(.subheadline).foregroundStyle(on ? Color(hex: 0x3A4452) : PP.soft) }
@@ -162,13 +165,13 @@ struct PadPickerPanel: View {
                 Text(o.label).font(.system(size: 15, weight: .medium))
                 Spacer(minLength: 8)
                 if let d = o.detail {
-                    Text(d).font(.system(size: 12)).foregroundStyle(on ? Color(hex: 0x3A4452) : PP.muted).lineLimit(1)
+                    Text(d).font(.system(size: usesGamepad ? 12 : 15)).foregroundStyle(on ? Color(hex: 0x3A4452) : PP.muted).lineLimit(1)
                 }
             }
         }
         .foregroundStyle(on ? PP.background : PP.text)
         .padding(.horizontal, 14)
-        .frame(minHeight: compact ? 48 : 42)
+        .frame(minHeight: !usesGamepad ? 54 : compact ? 48 : 42)
         .background(on ? PP.text : .clear, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
         .accessibilityIdentifier("option-\(o.id)")

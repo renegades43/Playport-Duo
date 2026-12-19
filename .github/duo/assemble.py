@@ -49,7 +49,7 @@ def listing(ipa, version, revision):
     url = f"{URL}/releases/download/duo-{version}/Playport-Duo.ipa"
     item = dict(version=version, date=date, size=ipa.stat().st_size, downloadURL=url,
                 buildVersion=app["CFBundleVersion"], minOSVersion=app["MinimumOSVersion"],
-                localizedDescription=f"Playport Duo {version} · Select Duo Loop or LocalDevVPN and check JIT under Settings → Setup check. Tap with three fingers for Display.")
+                localizedDescription=f"Playport Duo {version} · Larger touch controls, adaptive game cards, library search and download actions. Connect a gamepad for controller navigation.")
     game = dict(name="Playport Duo", bundleIdentifier=BUNDLE, developerName="Playport contributors & renegades43",
                 iconURL=icon, subtitle="PC games on both Duo screens", tintColor="F5B544",
                 localizedDescription="Community fork with touch and controller support, adaptive layouts and offline compatibility reports. Keep the JIT extension when signing.",

@@ -20,6 +20,7 @@ enum CompatibilityGuide {
 }
 
 struct CompatibilityBadge: View {
+    @Environment(\.usesGamepad) private var pad
     let verdict: GameCompatibility.Verdict
 
     private var style: (symbol: String, tint: Color) {
@@ -36,10 +37,10 @@ struct CompatibilityBadge: View {
             Text(verdict.rating.rawValue)
             if verdict.alternative != nil { Image(systemName: "arrow.left.arrow.right") }
         }
-        .font(.system(size: 10, weight: .bold))
+        .font(.system(size: pad ? 10 : 13, weight: .bold))
         .lineLimit(1).minimumScaleFactor(0.8)
         .foregroundStyle(style.tint)
-        .padding(.horizontal, 6).padding(.vertical, 3)
+        .padding(.horizontal, pad ? 6 : 8).padding(.vertical, pad ? 3 : 5)
         .background(.black.opacity(0.84), in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Compatibility: \(verdict.rating.rawValue)" + (verdict.alternative == nil ? "" : ", alternative available"))
@@ -48,6 +49,7 @@ struct CompatibilityBadge: View {
 }
 
 struct CompatibilitySummary: View {
+    @Environment(\.usesGamepad) private var pad
     let verdict: GameCompatibility.Verdict
 
     private var explanation: String {
@@ -70,7 +72,7 @@ struct CompatibilitySummary: View {
                 Text("Reported to run: \(alternative)").foregroundStyle(PP.ok).fontWeight(.semibold)
             }
         }
-        .font(.system(size: 12))
+        .font(.system(size: pad ? 12 : 16))
         .fixedSize(horizontal: false, vertical: true)
     }
 }

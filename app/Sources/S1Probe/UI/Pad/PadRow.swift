@@ -56,7 +56,7 @@ struct PadRow: View {
             HStack(spacing: 6) {
                 if changed { Circle().fill(PP.accent).frame(width: 7, height: 7) }
                 if let value {
-                    Text(value).lineLimit(compact ? 3 : 1).multilineTextAlignment(.trailing)
+                    Text(value).lineLimit((compact || !usesGamepad) ? 3 : 1).multilineTextAlignment(.trailing)
                 }
                 switch accessory {
                 case .none: EmptyView()
@@ -64,7 +64,7 @@ struct PadRow: View {
                 case .toggle(let on): PadSwitch(on: on)
                 }
             }
-            .font(compact ? .subheadline : .system(size: 13)).foregroundStyle(selected ? Color(hex: 0x3A4452) : PP.muted)
+            .font((compact || !usesGamepad) ? .subheadline : .system(size: 13)).foregroundStyle(selected ? Color(hex: 0x3A4452) : PP.muted)
         }
         .padItem(id, hint: hint, cornerRadius: 10, adjust: adjust, reset: reset, ring: style != .plain, action: action)
     }
@@ -72,6 +72,7 @@ struct PadRow: View {
 
 /// A row's frame and title; `trailing` is its right side.
 struct PadRowBody<Trailing: View>: View {
+    @Environment(\.usesGamepad) private var usesGamepad
     @Environment(\.compactWindow) private var compact
     let title: String
     var subtitle: String?
@@ -87,14 +88,14 @@ struct PadRowBody<Trailing: View>: View {
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                              : AnyLayout(HStackLayout(spacing: compact ? 6 : 12))
         layout {
-            VStack(alignment: .leading, spacing: compact ? 4 : 1) {
-                Text(title).font(compact ? .body.weight(.medium) : .system(size: 15, weight: .medium))
-                    .lineLimit(compact ? nil : 1)
+            VStack(alignment: .leading, spacing: (compact || !usesGamepad) ? 4 : 1) {
+                Text(title).font((compact || !usesGamepad) ? .body.weight(.medium) : .system(size: 15, weight: .medium))
+                    .lineLimit((compact || !usesGamepad) ? nil : 1)
                     .foregroundStyle(selected ? (destructive ? Color(hex: 0xB0301E) : PP.background)
                                      : destructive ? Color(hex: 0xFF9A8A) : PP.text)
                 if let subtitle {
-                    Text(subtitle).font(compact ? .subheadline : .system(size: 12)).lineLimit(compact ? nil : subtitleLines)
-                        .fixedSize(horizontal: false, vertical: compact || subtitleLines == nil)
+                    Text(subtitle).font((compact || !usesGamepad) ? .subheadline : .system(size: 12)).lineLimit((compact || !usesGamepad) ? nil : subtitleLines)
+                        .fixedSize(horizontal: false, vertical: compact || !usesGamepad || subtitleLines == nil)
                         .foregroundStyle(selected ? Color(hex: 0x3A4452) : PP.muted)
                 }
             }
@@ -102,7 +103,7 @@ struct PadRowBody<Trailing: View>: View {
             trailing()
         }
         .padding(.horizontal, 14).padding(.vertical, style == .card ? 6 : 0)
-        .frame(minHeight: compact ? 48 : (style == .card ? 46 : 38))
+        .frame(minHeight: !usesGamepad ? 56 : compact ? 48 : (style == .card ? 46 : 38))
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(selected ? PP.text : style == .card ? PP.surface : .clear, in: RoundedRectangle(cornerRadius: 10))
     }

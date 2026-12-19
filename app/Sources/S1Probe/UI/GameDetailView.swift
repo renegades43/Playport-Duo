@@ -70,6 +70,7 @@ struct GameDetailView: View {
 }
 
 private struct GameDetailPage: View {
+    @Environment(\.usesGamepad) private var pad
     let ref: GameRef
     @ObservedObject var installs: Downloads
     @EnvironmentObject private var model: SteamAccountModel
@@ -251,7 +252,7 @@ private struct GameDetailPage: View {
                                     Text("Changed for this game. The rest follow Settings.")
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
-                                .font(.system(size: 13)).foregroundStyle(PP.soft)
+                                .font(.system(size: pad ? 13 : 16)).foregroundStyle(PP.soft)
                                 .padding(.bottom, AppShell.footerBottom + 36 + 12)
                             }
                         }
@@ -399,10 +400,10 @@ private struct GameDetailPage: View {
     private func pageActions(_ t: InstalledTitle?, _ g: SteamGame?, under: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(name).font(PP.display(compactWindow ? 36 : 48)).foregroundStyle(PP.text)
-                .lineLimit(compactWindow ? 2 : 1).minimumScaleFactor(0.5)
+                .lineLimit(!pad ? 3 : compactWindow ? 2 : 1).minimumScaleFactor(pad ? 0.5 : 0.8)
             Group {
                 if let line = subtitle(t, g) {
-                    Text(line).font(.system(size: 13)).foregroundStyle(PP.soft)
+                    Text(line).font(.system(size: pad ? 13 : 16)).foregroundStyle(PP.soft)
                 }
                 if let key {
                     CompatibilitySummary(verdict: CompatibilityGuide.check(key, name: name))
@@ -413,7 +414,7 @@ private struct GameDetailPage: View {
                 }
                 .padding(.top, 14)
                 notes(t, g)
-                    .font(.system(size: 13)).foregroundStyle(PP.muted)
+                    .font(.system(size: pad ? 13 : 16)).foregroundStyle(PP.muted)
                     .lineSpacing(2)
                     .padding(.top, 12)
             }
@@ -900,7 +901,7 @@ private struct GameDetailPage: View {
                     .foregroundStyle(link.enabled ? PP.soft : PP.muted)
             }
         }
-        .font(.system(size: 13))
+        .font(.system(size: pad ? 13 : 16))
         .padding(.vertical, 7)
         .overlay(alignment: .bottom) {
             if !last { Rectangle().fill(PP.raised).frame(height: 1) }
@@ -1704,6 +1705,7 @@ private struct PageButtonRows: Layout {
 
 /// The page's big amber button (Play, Install), with A on it.
 private struct PrimaryButton: View {
+    @Environment(\.usesGamepad) private var pad
     let id: String
     let title: String
     var enabled = true
@@ -1717,7 +1719,7 @@ private struct PrimaryButton: View {
         }
         .foregroundStyle(enabled ? PP.onAccent : PP.muted)
         .padding(.leading, 14).padding(.trailing, 26)
-        .frame(height: 52)
+        .frame(height: pad ? 52 : 58)
         .background(enabled ? PP.accent : PP.raised, in: RoundedRectangle(cornerRadius: 12))
         .padItem(id, hint: hint, cornerRadius: 12) { if enabled { action() } }
     }
@@ -1725,6 +1727,7 @@ private struct PrimaryButton: View {
 
 /// A dark button beside it (achievements, Options, Update), with its button glyph when it has one.
 private struct SecondaryButton: View {
+    @Environment(\.usesGamepad) private var pad
     let id: String
     let systemImage: String?
     let title: String
@@ -1735,13 +1738,13 @@ private struct SecondaryButton: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            if let systemImage { Image(systemName: systemImage).font(.system(size: 14)) }
-            Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1).fixedSize()
+            if let systemImage { Image(systemName: systemImage).font(.system(size: pad ? 14 : 16)) }
+            Text(title).font(.system(size: pad ? 14 : 16, weight: .semibold)).lineLimit(1).fixedSize()
             if let glyph { PadGlyph(button: glyph).padding(.leading, 2) }
         }
         .foregroundStyle(enabled ? PP.text : PP.muted)
         .padding(.horizontal, 16)
-        .frame(height: 44)
+        .frame(height: pad ? 44 : 50)
         .background(PP.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 10))
         .padItem(id, hint: hint, cornerRadius: 10) { if enabled { action() } }
     }

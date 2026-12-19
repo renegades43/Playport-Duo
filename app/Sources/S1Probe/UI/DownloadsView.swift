@@ -19,6 +19,7 @@ import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
 struct DownloadsPage: View {
+    @Environment(\.usesGamepad) private var pad
     @ObservedObject var installs: Downloads
     @ObservedObject private var focus = PadFocus.shared
 
@@ -33,6 +34,25 @@ struct DownloadsPage: View {
     static let dimItem = "dl:dim"
 
     var body: some View {
+        if pad {
+            controllerPage
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    StorageBar().padding(.vertical, pad ? 8 : 15)
+                    if installs.order.isEmpty { nothing }
+                    ForEach(installs.order) { job in
+                        FirstJobCard(job: job, installs: installs)
+                    }
+                    whileYouWait
+                    doneToday
+                }.padding(.bottom, 24)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var controllerPage: some View {
         let order = installs.order
         HStack(alignment: .top, spacing: 16) {
             ScrollViewReader { proxy in
@@ -44,7 +64,7 @@ struct DownloadsPage: View {
                             nothing
                         }
                         if order.count > 1 {
-                            Text("Up next").font(.system(size: 11, weight: .semibold)).tracking(1.1).textCase(.uppercase)
+                            Text("Up next").font(.system(size: pad ? 11 : 14, weight: .semibold)).tracking(1.1).textCase(.uppercase)
                                 .foregroundStyle(PP.muted).padding(.top, 4)
                             ForEach(order.dropFirst()) { job in
                                 JobRow(job: job, installs: installs)
@@ -74,7 +94,7 @@ struct DownloadsPage: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Nothing downloading").font(PP.display(22)).foregroundStyle(PP.text)
             Text("Games you install from the Library download here, one at a time. Updates queue by themselves.")
-                .font(.system(size: 13)).foregroundStyle(PP.muted)
+                .font(.system(size: pad ? 13 : 16)).foregroundStyle(PP.muted)
         }
         .padding(.horizontal, 16).padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -85,14 +105,14 @@ struct DownloadsPage: View {
         VStack(alignment: .leading, spacing: 8) {
             SmallCaps("While you wait")
             Text("Keep Playport open. Automatic dimming only applies in full screen.")
-                .font(.system(size: 13)).foregroundStyle(PP.soft).lineSpacing(2)
+                .font(.system(size: pad ? 13 : 16)).foregroundStyle(PP.soft).lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                Image(systemName: "moon.fill").font(.system(size: 11))
-                Text("Dim now").font(.system(size: 13, weight: .semibold))
+                Image(systemName: "moon.fill").font(.system(size: pad ? 11 : 14))
+                Text("Dim now").font(.system(size: pad ? 13 : 16, weight: .semibold))
             }
             .foregroundStyle(PP.text)
-            .padding(.horizontal, 10).padding(.vertical, 8)
+            .padding(.horizontal, 10).padding(.vertical, pad ? 8 : 15)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(PP.line, in: RoundedRectangle(cornerRadius: 8))
             .padItem(Self.dimItem, hint: "Dim now", cornerRadius: 8) { DownloadDimmer.shared.dimNow() }
@@ -106,10 +126,10 @@ struct DownloadsPage: View {
         VStack(alignment: .leading, spacing: 4) {
             SmallCaps("Done today")
             if installs.doneToday.isEmpty {
-                Text("Nothing yet").font(.system(size: 13)).foregroundStyle(PP.muted)
+                Text("Nothing yet").font(.system(size: pad ? 13 : 16)).foregroundStyle(PP.muted)
             } else {
                 ForEach(Array(installs.doneToday.prefix(4).enumerated()), id: \.offset) { _, d in
-                    Text(d.line).font(.system(size: 13)).foregroundStyle(PP.soft).lineLimit(1)
+                    Text(d.line).font(.system(size: pad ? 13 : 16)).foregroundStyle(PP.soft).lineLimit(pad ? 1 : 3)
                 }
             }
         }
@@ -163,20 +183,59 @@ struct DownloadsPage: View {
 
 /// The small grey capitals over a card's text.
 private struct SmallCaps: View {
+    @Environment(\.usesGamepad) private var pad
     let text: String
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text).font(.system(size: 11, weight: .semibold)).tracking(1.1).textCase(.uppercase).foregroundStyle(PP.muted)
+        Text(text).font(.system(size: pad ? 11 : 14, weight: .semibold)).tracking(1.1).textCase(.uppercase).foregroundStyle(PP.muted)
     }
 }
 
 /// The job that runs first: art, name and time left, the bar, what it does and its speed.
 private struct FirstJobCard: View {
+    @Environment(\.usesGamepad) private var pad
     let job: Downloads.Job
     @ObservedObject var installs: Downloads
 
     var body: some View {
+        if pad {
+            controllerCard
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(job.name).font(.title3.bold()).foregroundStyle(PP.text)
+                ProgressBar(fraction: job.fraction ?? 0, height: 10)
+                Text(line).foregroundStyle(PP.soft)
+                HStack {
+                    Text(job.timeLeft ?? topRight)
+                    Spacer()
+                    if job.phase == .downloading, let r = job.rate {
+                        Text(DownloadRate.speed(r)).monospacedDigit()
+                    }
+                }.foregroundStyle(PP.soft)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 142), spacing: 10)], spacing: 10) {
+                    Button { DownloadsPage.toggle(job, installs) } label: {
+                        Text(DownloadsPage.toggleHint(job))
+                            .foregroundStyle(PP.onAccent).frame(maxWidth: .infinity, minHeight: 50)
+                            .background(PP.accent, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .disabled(installs.suspended && !(job.isRunning || job.phase == .queued))
+                    ForEach(DownloadsPage.hints(installs, focused: DownloadsPage.item(job.key))) { hint in
+                        Button(action: hint.action) {
+                            Text(hint.label).foregroundStyle(PP.text)
+                                .frame(maxWidth: .infinity, minHeight: 50)
+                                .background(PP.raised, in: RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
+                }
+                .font(.headline).buttonStyle(.plain)
+            }
+            .padding(16)
+            .background(PP.surface, in: RoundedRectangle(cornerRadius: 16))
+        }
+    }
+
+    private var controllerCard: some View {
         HStack(spacing: 14) {
             Color.clear.overlay { GameArt(appID: job.appID, name: job.name, kind: .header, storeKey: job.key) }
                 .frame(width: 120, height: 56).clipShape(RoundedRectangle(cornerRadius: 8))
@@ -263,6 +322,7 @@ private struct JobRow: View {
 
 /// The top bar's storage on Downloads: free of the phone's total, the games and the rest used.
 struct StorageBar: View {
+    @Environment(\.usesGamepad) private var pad
     @ObservedObject private var library = LibraryModel.shared
 
     var body: some View {
@@ -277,7 +337,7 @@ struct StorageBar: View {
                 Spacer()
                 Text(total > 0 ? "\(ByteCount.format(free)) free of \(ByteCount.format(total))" : "Unknown")
             }
-            .font(.system(size: 11)).foregroundStyle(PP.muted)
+            .font(.system(size: pad ? 11 : 16)).foregroundStyle(PP.muted)
             GeometryReader { geo in
                 HStack(spacing: 0) {
                     Rectangle().fill(PP.progress).frame(width: part(games, total) * geo.size.width)
@@ -289,7 +349,7 @@ struct StorageBar: View {
             .background(PP.line)
             .clipShape(Capsule())
         }
-        .frame(width: 200)
+        .frame(width: pad ? 200 : nil)
     }
 
     private func part(_ bytes: UInt64, _ total: UInt64) -> CGFloat {

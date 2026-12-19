@@ -1,5 +1,9 @@
 Community build of [Playport](https://github.com/playportdev/playport) for both Duo displays with touch controls, controller switching and offline compatibility reports.
 
+### Touch navigation
+
+Home and Library now use larger game cards that adapt to the current window. Search, switch stores, filter games and manage downloads by touch. Connecting a supported gamepad brings back the controller layout. Disconnect it to return to touch.
+
 ### Duo Loop and built-in JIT
 
 **Duo Loop** is an optional independent companion based on [renegades43/LocalDevVPN](https://github.com/renegades43/LocalDevVPN/tree/888923552b94d112f2779cce50f45a94c6ebdcc2), [jkcoxson/LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN) and StosVPN by the SideStore Team. Its source and licenses are in DuoLoop-source.tar.gz. It uses a distinct app ID and URL scheme. Only install it if your profiles support packet tunnels. Sign both the app and TunnelProv on your device with packet tunnel support and retain the app’s VPN permission.
@@ -18,7 +22,7 @@ Built-in JIT checks that the debugging service responds before starting a game. 
 
 Tap the game with three fingers or hold Home on a controller, then choose **Display**. Fit keeps the picture proportional. Fill crops the edges. Stretch lets you set width and height separately. Zoom removes extra borders inside the game image. Reset returns to Fit at 100%. Each game saves its own settings under Options → Graphics.
 
-Duo 0.5.3 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is three higher than the corresponding upstream release.
+Duo 0.5.4 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is four higher than the corresponding upstream release.
 
 ### Feather
 

@@ -11,6 +11,7 @@ import SteamClientKit
 import SwiftUI
 
 struct HomeView: View {
+    @Environment(\.usesGamepad) private var pad
     @Environment(\.compactWindow) private var compactWindow
     @ObservedObject var installs: Downloads
     @EnvironmentObject private var model: SteamAccountModel
@@ -38,7 +39,9 @@ struct HomeView: View {
     }
 
     var body: some View {
-        if compactWindow {
+        if !pad {
+            touchHome
+        } else if compactWindow {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     hero.frame(height: 180)
@@ -52,6 +55,76 @@ struct HomeView: View {
         } else {
             wideHome
         }
+    }
+
+    private var touchHome: some View {
+        GeometryReader { area in
+            let layout = TouchLayout(width: area.size.width, height: area.size.height)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if layout.wide {
+                        HStack(spacing: 16) {
+                            hero
+                            VStack(spacing: 14) {
+                                downloadCard.openingCard(1, cornerRadius: 14)
+                                nextCard.openingCard(2, cornerRadius: 14)
+                            }
+                            .frame(width: area.size.width * 0.32)
+                        }.frame(height: layout.heroHeight)
+                    } else {
+                        hero.frame(height: layout.heroHeight)
+                        let cards = area.size.width >= 480 ? AnyLayout(HStackLayout(spacing: 12))
+                                                           : AnyLayout(VStackLayout(spacing: 12))
+                        cards {
+                            downloadCard.frame(minHeight: 92)
+                            nextCard.frame(minHeight: 92)
+                        }
+                    }
+                    if !recent.isEmpty {
+                        HStack {
+                            Text("Recent").font(.title2.bold()).foregroundStyle(PP.text)
+                            Spacer()
+                            Button { nav.show(.library) } label: {
+                                Label("Library", systemImage: "arrow.right")
+                                    .font(.headline).foregroundStyle(PP.accent)
+                                    .padding(.horizontal, 14).frame(minHeight: 48)
+                                    .background(PP.raised, in: Capsule())
+                            }.buttonStyle(.plain)
+                        }.openingChrome()
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top),
+                                                 count: layout.homeColumns), spacing: 16) {
+                            ForEach(Array(recent.enumerated()), id: \.element.id) { i, entry in
+                                touchGame(entry).openingCard(3 + i, cornerRadius: 14)
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 8).padding(.bottom, 32)
+            }
+        }
+    }
+
+    private func touchGame(_ entry: LibraryEntry) -> some View {
+        Button {
+            if entry.installed { nav.openTitle(entry.id) }
+            else if let app = entry.appID { nav.openGame(.steam(app)) }
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear.aspectRatio(460.0 / 215.0, contentMode: .fit)
+                    .overlay {
+                        GameArt(appID: entry.appID, name: entry.name, kind: .header,
+                                titleID: entry.installed ? entry.id : nil, storeKey: entry.key)
+                    }.clipped()
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(entry.name).font(.headline).foregroundStyle(PP.text).lineLimit(2, reservesSpace: true)
+                    Text(installs.jobs[entry.key].map(Self.tileStatus) ?? (entry.installed ? "Installed" : "View game"))
+                        .font(.subheadline).foregroundStyle(entry.installed ? PP.ok : PP.soft).lineLimit(1)
+                }.padding(12)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(PP.surface).clipShape(RoundedRectangle(cornerRadius: 14))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 
     private var wideHome: some View {
@@ -82,11 +155,11 @@ struct HomeView: View {
                 LinearGradient(colors: [.clear, PP.background.opacity(0.85)], startPoint: .center, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(t.lastPlayed == nil ? "Ready to play" : "Continue playing")
-                        .font(.system(size: 12, weight: .semibold)).tracking(1.2).textCase(.uppercase)
+                        .font(.system(size: pad ? 12 : 15, weight: .semibold)).tracking(1.2).textCase(.uppercase)
                         .foregroundStyle(PP.accent)
-                    Text(t.name).font(PP.display(34)).foregroundStyle(PP.text).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(t.name).font(PP.display(pad ? 34 : 39)).foregroundStyle(PP.text).lineLimit(pad ? 1 : 2).minimumScaleFactor(0.7)
                     if let played = Self.played(t) {
-                        Text(played).font(.system(size: 13)).foregroundStyle(PP.soft).lineLimit(1)
+                        Text(played).font(pad ? .system(size: 13) : .body).foregroundStyle(PP.soft).lineLimit(1)
                             .padding(.top, 6)
                     }
                 }
@@ -98,12 +171,25 @@ struct HomeView: View {
             .openingCard(0, cornerRadius: 14)
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Text("No games yet").font(PP.display(30)).foregroundStyle(PP.text)
-                Text("Install one from your Steam games in the Library.").font(.system(size: 13)).foregroundStyle(PP.soft)
+                if pad {
+                    Text("No games yet").font(PP.display(30)).foregroundStyle(PP.text)
+                    Text("Install one from your Steam games in the Library.").font(pad ? .system(size: 13) : .body).foregroundStyle(PP.soft)
+                } else {
+                    Image(systemName: "gamecontroller.fill").font(.system(size: 36)).foregroundStyle(PP.accent)
+                    Text("No games installed").font(.title.bold()).foregroundStyle(PP.text)
+                    Text("Choose a game from your library to get started.").font(.body).foregroundStyle(PP.soft)
+                    Label("Browse library", systemImage: "square.grid.2x2.fill")
+                        .font(.headline).padding(.horizontal, 18).frame(minHeight: 50)
+                        .foregroundStyle(PP.onAccent).background(PP.accent, in: Capsule()).padding(.top, 8)
+                }
             }
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            .background(PP.surface, in: RoundedRectangle(cornerRadius: 14))
+            .background {
+                RoundedRectangle(cornerRadius: 14).fill(LinearGradient(
+                    colors: pad ? [PP.surface, PP.surface] : [Color(hex: 0x263649), PP.surface],
+                    startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
             .padItem("hero", hint: "Library", cornerRadius: 14) { _ = nav.open("games") }
             .openingCard(0, cornerRadius: 14)
         }
@@ -128,12 +214,12 @@ struct HomeView: View {
                     Spacer(minLength: 4)
                     if let f = job.fraction {
                         Text(([Self.percent(f)] + [Self.left(job)].compactMap { $0 }).joined(separator: " · "))
-                            .font(.system(size: 12)).foregroundStyle(PP.muted).lineLimit(1)
+                            .font(pad ? .system(size: 12) : .subheadline).foregroundStyle(PP.muted).lineLimit(1)
                     }
                 }
                 ProgressBar(fraction: job.fraction ?? 0)
             } else {
-                Text("Nothing downloading").font(.system(size: 13)).foregroundStyle(PP.muted)
+                Text("Nothing downloading").font(pad ? .system(size: 13) : .body).foregroundStyle(PP.muted)
             }
         }
         .padItem("download", hint: "Open") { nav.show(.downloads) }
@@ -147,9 +233,9 @@ struct HomeView: View {
                 Text(Self.jobName(next)).font(PP.display(19)).foregroundStyle(PP.text).lineLimit(1)
                 Text(([next.remaining.map(ByteCount.format)].compactMap { $0 }
                       + [next.phase == .queued ? "starts after \(order[0].name)" : next.status]).joined(separator: " · "))
-                    .font(.system(size: 12)).foregroundStyle(PP.muted).lineLimit(1)
+                    .font(pad ? .system(size: 12) : .subheadline).foregroundStyle(PP.muted).lineLimit(1)
             } else {
-                Text("Nothing queued").font(.system(size: 13)).foregroundStyle(PP.muted)
+                Text("Nothing queued").font(pad ? .system(size: 13) : .body).foregroundStyle(PP.muted)
             }
         }
         .padItem("next", hint: "Open") { nav.show(.downloads) }
@@ -256,12 +342,13 @@ struct HomeView: View {
 
 /// A small card on Home: a label over whatever it shows.
 private struct HomeCard<Content: View>: View {
+    @Environment(\.usesGamepad) private var pad
     let label: String
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.system(size: 11, weight: .semibold)).tracking(1.1).textCase(.uppercase).foregroundStyle(PP.muted)
+            Text(label).font(.system(size: pad ? 11 : 14, weight: .semibold)).tracking(1.1).textCase(.uppercase).foregroundStyle(PP.muted)
             content
         }
         .padding(.horizontal, 14).padding(.vertical, 10)

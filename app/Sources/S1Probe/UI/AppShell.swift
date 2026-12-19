@@ -55,7 +55,12 @@ struct AppShell: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !nav.settings && !nav.setup && !nav.signIn && !nav.onGamePage { TopBar(installs: model.installs).openingChrome() }
+            if !nav.settings && !nav.setup && !nav.signIn && !nav.onGamePage {
+                Group {
+                    if usesGamepad { TopBar(installs: model.installs) }
+                    else { TouchTabs(installs: model.installs) }
+                }.openingChrome()
+            }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             if !panelUp && (usesGamepad || !touchHints.isEmpty) {
                 PadFooter(hints: usesGamepad ? hints : touchHints).overlay(alignment: .leading) {
@@ -84,7 +89,7 @@ struct AppShell: View {
         .overlay(alignment: .bottomLeading) {
             // A picker over it draws its own there.
             if panelUp, !compactWindow, !modal.isUp, !layoutEditor.isUp(.gameOptions) {
-                PadFooter(hints: hints, leading: true).frame(maxWidth: .infinity).padding(.trailing, 410)
+                PadFooter(hints: usesGamepad ? hints : touchHints, leading: true).frame(maxWidth: .infinity).padding(.trailing, 410)
                     .padding(.bottom, Self.footerBottom)
             }
         }
@@ -236,7 +241,7 @@ struct AppShell: View {
             }]
         }
         if nav.onGamePage || ControllerMapRing.isUp { return hints.filter { $0.button != .a } }
-        return hints.filter { $0.button == .b || (nav.page == .downloads && ($0.button == .y || $0.button == .x)) }
+        return []
     }
 
     private var hints: [PadHint] {
@@ -419,5 +424,66 @@ private struct TopBar: View {
         guard let c = router.controller else { return "No controller" }
         guard let b = c.battery else { return c.name }
         return "\(c.name) \(b)%" + (c.charging ? " ⚡︎" : "")
+    }
+}
+
+/// Touch navigation stays in the same shell so a gamepad handoff keeps
+/// the active route, account model and running downloads.
+private struct TouchTabs: View {
+    @ObservedObject var installs: Downloads
+    @ObservedObject private var nav = AppNavigation.shared
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            tabs(compact: false)
+            tabs(compact: true)
+        }
+        .padding(.vertical, 10)
+        .buttonStyle(.plain)
+    }
+
+    private func icon(_ page: AppNavigation.Page) -> String {
+        switch page {
+        case .home: "house.fill"
+        case .library: "square.grid.2x2.fill"
+        case .downloads: "arrow.down.circle.fill"
+        }
+    }
+
+    private func tabs(compact: Bool) -> some View {
+        HStack(spacing: compact ? 4 : 10) {
+            ForEach(AppNavigation.Page.allCases, id: \.self) { page in
+                let selected = nav.page == page
+                let layout = compact ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 9))
+                Button { nav.show(page) } label: {
+                    layout {
+                        Image(systemName: icon(page)).font(.system(size: 20))
+                            .overlay(alignment: .topTrailing) {
+                                if page == .downloads, !installs.jobs.isEmpty {
+                                    Circle().fill(PP.progress).frame(width: 10, height: 10).offset(x: 5, y: -3)
+                                }
+                            }
+                        Text(page.title).font(compact ? .footnote.weight(.semibold) : .headline)
+                            .lineLimit(1).minimumScaleFactor(compact ? 0.8 : 1)
+                        if !compact, page == .downloads, !installs.jobs.isEmpty {
+                            Text("\(installs.jobs.count)").font(.subheadline.bold())
+                        }
+                    }
+                    .padding(.horizontal, compact ? 2 : 18)
+                    .frame(minWidth: 48, maxWidth: compact ? .infinity : nil, minHeight: 52)
+                    .foregroundStyle(selected ? PP.onAccent : PP.soft)
+                    .background(selected ? PP.accent : PP.surface, in: RoundedRectangle(cornerRadius: 16))
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("page-\(page.rawValue)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            if !compact { Spacer(minLength: 4) }
+            Button { _ = nav.open("settings") } label: {
+                Image(systemName: "gearshape.fill").font(.system(size: 23))
+                    .foregroundStyle(PP.text).frame(width: 52, height: 52)
+                    .background(PP.raised, in: Circle()).contentShape(Rectangle())
+            }.accessibilityLabel("Settings")
+        }
     }
 }

@@ -49,7 +49,8 @@ final class PadRouter: ObservableObject {
         let nc = NotificationCenter.default
         for name in [Notification.Name.GCControllerDidConnect, .GCControllerDidDisconnect, .GCControllerDidBecomeCurrent] {
             observers.append(nc.addObserver(forName: name, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { PadRouter.shared.attachAll() }
+                // Read the settled device list, including another controller still connected.
+                DispatchQueue.main.async { PadRouter.shared.attachAll() }
             })
         }
         attachAll()
@@ -111,7 +112,7 @@ final class PadRouter: ObservableObject {
     }
 
     /// Reads the controllers and their batteries now (Settings › Controls on appear).
-    func refreshControllers() { readController() }
+    func refreshControllers() { attachAll() }
 
     private func changed(_ gp: GCExtendedGamepad) {
         guard !handedOff else { return }

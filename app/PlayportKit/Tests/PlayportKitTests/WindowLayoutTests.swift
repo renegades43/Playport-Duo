@@ -64,3 +64,29 @@ final class WindowLayoutTests: XCTestCase {
         XCTAssertEqual(settings, original)
     }
 }
+
+extension WindowLayoutTests {
+    func testTouchLibraryAdaptsToWindow() {
+        for (width, expected) in [(312, 1), (395, 1), (396, 2), (429, 2), (629, 2), (780, 3), (911, 3), (1100, 4)] {
+            let layout = TouchLayout(width: CGFloat(width), height: 588)
+            XCTAssertEqual(layout.columns, expected)
+            XCTAssertEqual(CGFloat(expected) * layout.tileWidth + CGFloat(expected - 1) * TouchLayout.gap,
+                           CGFloat(width), accuracy: 0.01)
+            XCTAssertGreaterThanOrEqual(layout.artHeight, 88)
+        }
+    }
+
+    func testUnfoldedTouchHomeUsesHeightAndBiggerCovers() {
+        let open = TouchLayout(width: 911, height: 565)
+        XCTAssertTrue(open.wide)
+        XCTAssertEqual(open.homeColumns, 4)
+        XCTAssertGreaterThan(open.heroHeight, 270)
+        XCTAssertGreaterThan(open.tileWidth, 280)
+        XCTAssertGreaterThan(open.artHeight, 125)
+        let folded = TouchLayout(width: 312, height: 410)
+        XCTAssertFalse(folded.wide)
+        XCTAssertEqual(folded.homeColumns, 1)
+        XCTAssertEqual(TouchLayout(width: 429, height: 560).homeColumns, 2)
+        XCTAssertGreaterThan(TouchLayout(width: 0, height: 0).tileWidth, 0)
+    }
+}

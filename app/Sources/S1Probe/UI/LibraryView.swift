@@ -216,6 +216,7 @@ private struct LibraryGridView: View {
     @State private var position = ScrollPosition(edge: .top)
 
     @Environment(\.compactWindow) private var compactWindow
+    @Environment(\.usesGamepad) private var pad
     private var columns: Int { compactWindow ? 2 : 4 }
     private static let spacing = CGSize(width: 14, height: 16)
     private static let artHeight: CGFloat = 78
@@ -230,21 +231,15 @@ private struct LibraryGridView: View {
         let shown = LibraryList.shown(all, filter: grid.filter, installedOnly: grid.installedOnly, sort: grid.sort,
                                       search: grid.search, downloading: downloading)
         let count = all.filter { LibraryList.matches($0, grid.filter, installedOnly: grid.installedOnly, downloading: downloading) }.count
-        HStack(alignment: .top, spacing: 12) {
-            StoreColumn()
-                .padding(.top, 6).padding(.bottom, 8).padding(.leading, 6)
-            VStack(alignment: .leading, spacing: 0) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    heading(count: count).frame(minHeight: 44)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, 6)
-                if shown.isEmpty {
-                    empty
-                } else {
-                    tiles(shown, duplicateIDs: LibraryList.duplicateSourceIDs(all), addTile: showsAddTile)
-                }
+        Group {
+            if pad {
+                controllerLibrary(all: all, shown: shown, count: count)
+            } else {
+                touchLibrary(shown: shown, duplicates: LibraryList.duplicateSourceIDs(all))
             }
+        }
+        .onChange(of: pad) { _, connected in
+            if connected && nav.gamePath.isEmpty { startRing() }
         }
         // The ring starts on the first tile, on arrival and after the store, sort or search changes.
         // Back from a game page the ring is still on its tile, and stays there; on arrival the page
@@ -275,6 +270,25 @@ private struct LibraryGridView: View {
         .onReceive(grid.toTiles) { if let id = entryItem() { focus.ring(id) } }
     }
 
+    private func controllerLibrary(all: [LibraryEntry], shown: [LibraryEntry], count: Int) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            StoreColumn()
+                .padding(.top, 6).padding(.bottom, 8).padding(.leading, 6)
+            VStack(alignment: .leading, spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    heading(count: count).frame(minHeight: 44)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 6)
+                if shown.isEmpty {
+                    empty
+                } else {
+                    tiles(shown, duplicateIDs: LibraryList.duplicateSourceIDs(all), addTile: showsAddTile)
+                }
+            }
+        }
+    }
+
     /// The ring on `start`, else the first tile; with nothing to ring yet, on the store's button
     /// until the first tile comes (`ringWaits`), not on whatever is top left.
     private func startRing(at start: String? = nil) {
@@ -297,6 +311,43 @@ private struct LibraryGridView: View {
         let first = LibraryList.shown(all, filter: grid.filter, installedOnly: grid.installedOnly, sort: grid.sort, search: grid.search,
                                       downloading: Set(installs.jobs.keys)).first.map { "lib:\($0.id)" }
         return first ?? emptyItems.first
+    }
+
+    // MARK: touch library
+
+    private func touchLibrary(shown: [LibraryEntry], duplicates: Set<String>) -> some View {
+        GeometryReader { area in
+            let layout = TouchLayout(width: area.size.width, height: area.size.height)
+            let games = Dictionary(model.games.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    TouchLibraryTools(wide: layout.wide, count: shown.count, planning: imports.planning,
+                                      busy: library.scanning || model.gamesLoading || bnet.loading)
+                    if shown.isEmpty {
+                        empty
+                    } else {
+                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(layout.tileWidth),
+                                  spacing: TouchLayout.gap, alignment: .top), count: layout.columns),
+                                  alignment: .leading, spacing: TouchLayout.gap) {
+                            ForEach(shown) { entry in
+                                LibraryTile(entry: entry, game: entry.appID.flatMap { games[$0] }, installs: installs,
+                                            showSource: LibraryList.showsSourceBadge(entry, filter: grid.filter, duplicateIDs: duplicates),
+                                            width: layout.tileWidth, artHeight: layout.artHeight, metaGap: 0, metaHeight: 0)
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 6).padding(.bottom, 32)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .refreshable {
+                library.refresh()
+                #if !PLAYPORT_RELEASE
+                XboxLibrary.opened()
+                #endif
+                await model.loadGames(refresh: true)
+            }
+        }
     }
 
     // MARK: heading
@@ -478,7 +529,7 @@ private struct LibraryGridView: View {
     private var empty: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(emptyTitle).font(PP.display(24)).foregroundStyle(PP.text)
-            Text(emptyText).font(.system(size: 13)).foregroundStyle(PP.soft)
+            Text(emptyText).font(pad ? .system(size: 13) : .body).foregroundStyle(PP.soft)
             if needsSignIn {
                 EmptyButton(text: "Steam account", primary: true)
                     .padItem("signin", hint: "Open", cornerRadius: 14) { _ = nav.open("account") }.padding(.top, 6)
@@ -529,6 +580,7 @@ private struct LibraryGridView: View {
         if needsStore { return "Connect your \(grid.filter.label) account in Settings › Accounts to see your games here." }
         if grid.compatibility != .all { return "Choose Filter, then All ratings to see the other games." }
         if grid.installedOnly {
+            if !pad { return "Turn off Installed to see games you can download, or add a game from Files." }
             return "Install one from a store, or add one from Files: its folder or a .zip of it. Installed only is in Filter & sort (⧉)."
         }
         switch grid.filter {
@@ -553,13 +605,15 @@ private struct LibraryGridView: View {
 
 /// A button on the empty page: the accent for the one to press first.
 private struct EmptyButton: View {
+    @Environment(\.usesGamepad) private var pad
     let text: String
     let primary: Bool
 
     var body: some View {
         Text(text)
-            .font(.system(size: 13, weight: .bold)).foregroundStyle(primary ? PP.onAccent : PP.text)
+            .font(.system(size: pad ? 13 : 17, weight: .bold)).foregroundStyle(primary ? PP.onAccent : PP.text)
             .padding(.horizontal, 14).padding(.vertical, 6)
+            .frame(minHeight: pad ? 0 : 48)
             .background(primary ? PP.accent : PP.line, in: Capsule())
     }
 }
@@ -655,6 +709,111 @@ private struct StoreMarkShape: Shape {
     }
 }
 
+/// These controls bind to the same filters as the controller picker.
+private struct TouchLibraryTools: View {
+    @ObservedObject private var grid = LibraryGrid.shared
+    let wide: Bool
+    let count: Int
+    let planning: Bool
+    let busy: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Menu {
+                    Picker("Store", selection: $grid.filter) {
+                        ForEach(LibraryGrid.column, id: \.self) { store in
+                            Text(store.label).tag(store)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        StoreGlyph(filter: grid.filter)
+                        Text(grid.filter.label).font(.title3.bold())
+                        Text("\(count)").foregroundStyle(PP.soft).monospacedDigit()
+                        Image(systemName: "chevron.down").font(.footnote.bold())
+                    }.frame(minHeight: 50)
+                }
+                .accessibilityIdentifier("library-store")
+                if wide { search } else { Spacer(minLength: 0) }
+                Button { GameImports.requests.send() } label: {
+                    HStack {
+                        if planning { ProgressView() } else { Image(systemName: "plus") }
+                        if wide { Text("Add a game") }
+                    }
+                    .foregroundStyle(PP.onAccent).padding(.horizontal, 16)
+                    .frame(minWidth: 50, minHeight: 50)
+                    .background(PP.accent, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .accessibilityLabel("Add a game")
+                .accessibilityIdentifier("library-add")
+                .disabled(planning)
+            }
+            if !wide { search }
+            HStack(spacing: 8) {
+                Menu {
+                    Picker("Compatibility", selection: $grid.compatibility) {
+                        ForEach(GameCompatibility.Filter.allCases, id: \.self) { value in
+                            Text(value.rawValue).tag(value)
+                        }
+                    }
+                } label: {
+                    chip(grid.compatibility == .all ? "Filter" : grid.compatibility.rawValue,
+                         "line.3.horizontal.decrease.circle", active: grid.compatibility != .all)
+                }
+                .accessibilityIdentifier("library-compatibility")
+                Menu {
+                    Picker("Sort", selection: $grid.sort) {
+                        ForEach(LibrarySort.allCases, id: \.self) { sort in
+                            Text(LibraryGrid.label(sort)).tag(sort)
+                        }
+                    }
+                } label: {
+                    chip(LibraryGrid.label(grid.sort), "arrow.up.arrow.down")
+                }
+                .accessibilityLabel("Sort by \(LibraryGrid.label(grid.sort))")
+                .accessibilityIdentifier("library-sort")
+                Button { grid.installedOnly.toggle() } label: {
+                    chip("Installed", grid.installedOnly ? "checkmark.circle.fill" : "circle",
+                         active: grid.installedOnly)
+                }
+                .accessibilityValue(grid.installedOnly ? "On" : "Off")
+                .accessibilityIdentifier("library-installed-only")
+            }
+        }
+        .buttonStyle(.plain).tint(PP.text).font(.headline).foregroundStyle(PP.text)
+    }
+
+    private var search: some View {
+        HStack(spacing: 8) {
+            if busy { ProgressView() } else { Image(systemName: "magnifyingglass").foregroundStyle(PP.soft) }
+            TextField("Search games", text: $grid.search)
+                .font(.body).autocorrectionDisabled().textInputAutocapitalization(.never)
+                .submitLabel(.search).frame(minHeight: 50)
+                .accessibilityIdentifier("library-search")
+            if !grid.search.isEmpty {
+                Button { grid.clearSearch() } label: {
+                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 48)
+                }.accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.leading, 14).padding(.trailing, 4)
+        .background(PP.surface, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func chip(_ label: String, _ icon: String, active: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            if wide { Image(systemName: icon) }
+            Text(label).font(wide ? .headline : .subheadline.weight(.semibold))
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(active ? PP.onAccent : PP.text)
+        .padding(.horizontal, wide ? 16 : 4)
+        .frame(maxWidth: wide ? nil : .infinity, minHeight: 48)
+        .background(active ? PP.accent : PP.raised, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
 /// One tile: the art (the ring's item), then one line about the game.
 private struct LibraryTile: View {
     let entry: LibraryEntry
@@ -671,38 +830,64 @@ private struct LibraryTile: View {
     private var job: Downloads.Job? { installs.jobs[entry.key] }
     private var title: InstalledTitle? { entry.installed ? library.title(entry.id) : nil }
 
+    @Environment(\.usesGamepad) private var pad
+
     var body: some View {
-        VStack(alignment: .leading, spacing: metaGap) {
-            ZStack(alignment: .bottomLeading) {
-                Color.clear.overlay { GameArt(appID: entry.appID, name: entry.name, kind: .header, titleID: entry.installed ? entry.id : nil,
-                                                 storeKey: entry.key) }.clipped()
-                // The name over the art, unless a store's art (which carries it) is there.
-                if (game == nil && !StoreArt.has(entry.key)) || job != nil {
-                    LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
-                    Text(entry.name)
-                        .font(PP.display(14)).textCase(.uppercase).tracking(0.5).foregroundStyle(.white).lineLimit(2)
-                        .padding(.horizontal, 10).padding(.bottom, job?.fraction == nil ? 8 : 14)
-                }
-                if let fraction = job?.fraction {
-                    ProgressBar(fraction: fraction, height: 4, track: .black.opacity(0.45))
-                        .padding(.horizontal, 10).padding(.bottom, 6)
-                }
+        if pad {
+            VStack(alignment: .leading, spacing: metaGap) {
+                artwork
+                .padItem("lib:\(entry.id)", hint: "Open", cornerRadius: 10) { nav.openGame(.title(entry.id)) }
+                meta
+                    .font(.system(size: 12)).foregroundStyle(PP.muted).lineLimit(1)
+                    .frame(width: width, height: metaHeight, alignment: .leading)
             }
-            .frame(width: width, height: artHeight)
-            .overlay(alignment: .topLeading) {
-                HStack(spacing: 2) {
-                    CompatibilityBadge(verdict: CompatibilityGuide.check(entry.key, name: entry.name))
-                    Spacer(minLength: 0)
-                    if showSource { GameSourceBadge(source: entry.source).lineLimit(1).minimumScaleFactor(0.7) }
+
+        } else {
+            Button { nav.openGame(.title(entry.id)) } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    artwork
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(entry.name).font(.headline).foregroundStyle(PP.text).lineLimit(2, reservesSpace: true)
+                        meta.font(.subheadline).foregroundStyle(PP.soft).lineLimit(1)
+                    }
+                    .padding(12)
                 }
-                .padding(5)
+                .frame(width: width, alignment: .leading)
+                .background(PP.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 15))
+                .contentShape(Rectangle())
             }
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .padItem("lib:\(entry.id)", hint: "Open", cornerRadius: 10) { nav.openGame(.title(entry.id)) }
-            meta
-                .font(.system(size: 12)).foregroundStyle(PP.muted).lineLimit(1)
-                .frame(width: width, height: metaHeight, alignment: .leading)
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("item-lib:\(entry.id)")
         }
+    }
+
+    private var artwork: some View {
+        ZStack(alignment: .bottomLeading) {
+            Color.clear.overlay { GameArt(appID: entry.appID, name: entry.name, kind: .header, titleID: entry.installed ? entry.id : nil,
+                                             storeKey: entry.key) }.clipped()
+            // The name over the art, unless a store's art (which carries it) is there.
+            if pad && ((game == nil && !StoreArt.has(entry.key)) || job != nil) {
+                LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
+                Text(entry.name)
+                    .font(PP.display(14)).textCase(.uppercase).tracking(0.5).foregroundStyle(.white).lineLimit(2)
+                    .padding(.horizontal, 10).padding(.bottom, job?.fraction == nil ? 8 : 14)
+            }
+            if let fraction = job?.fraction {
+                ProgressBar(fraction: fraction, height: 4, track: .black.opacity(0.45))
+                    .padding(.horizontal, 10).padding(.bottom, 6)
+            }
+        }
+        .frame(width: width, height: artHeight)
+        .overlay(alignment: .topLeading) {
+            HStack(spacing: 2) {
+                CompatibilityBadge(verdict: CompatibilityGuide.check(entry.key, name: entry.name))
+                Spacer(minLength: 0)
+                if showSource { GameSourceBadge(source: entry.source).lineLimit(1).minimumScaleFactor(0.7) }
+            }
+            .padding(pad ? 5 : 9)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: pad ? 10 : 0))
     }
 
     @ViewBuilder

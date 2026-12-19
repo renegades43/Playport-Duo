@@ -112,9 +112,9 @@ struct PadFooter: View {
                 HStack(spacing: 10) {
                     ForEach(hints) { h in
                         Button(action: h.action) {
-                            Text(h.label).font(.system(size: 15, weight: .semibold))
+                            Text(h.label).font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(PP.text).padding(.horizontal, 18)
-                                .frame(minHeight: 44).background(PP.raised, in: Capsule())
+                                .frame(minHeight: 50).background(PP.raised, in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("hint-\(h.button.rawValue)")

@@ -54,6 +54,7 @@ extension SettingsSection {
 }
 
 struct SettingsView: View {
+    @Environment(\.usesGamepad) private var pad
     @Environment(\.compactWindow) private var compact
     @ObservedObject private var navigation = AppNavigation.shared
     @ObservedObject private var focus = PadFocus.shared
@@ -137,10 +138,10 @@ struct SettingsView: View {
                         ForEach(SettingsSection.shown, id: \.self) { s in
                             let on = navigation.settingsSection == s
                             Text(s.title)
-                                .font(.system(size: 15, weight: on ? .semibold : .medium))
+                                .font(.system(size: pad ? 15 : 17, weight: on ? .semibold : .medium))
                                 .foregroundStyle(on ? PP.background : PP.soft)
                                 .padding(.horizontal, 14)
-                                .frame(maxWidth: .infinity, minHeight: 37, alignment: .leading)
+                                .frame(maxWidth: .infinity, minHeight: pad ? 37 : 50, alignment: .leading)
                                 .background(on ? PP.text : .clear, in: RoundedRectangle(cornerRadius: 10))
                                 .padItem(s.navItem, hint: "Open", cornerRadius: 10) {
                                     navigation.settingsSection = s
@@ -294,11 +295,12 @@ enum SettingsImport {
 
 /// The grey line over a section's rows (SettingsGraphics.dc.html).
 struct SettingsNote: View {
+    @Environment(\.usesGamepad) private var pad
     @Environment(\.compactWindow) private var compact
     let text: String
 
     var body: some View {
-        Text(text).font(compact ? .subheadline : .system(size: 13)).foregroundStyle(PP.muted).lineSpacing(3)
+        Text(text).font((compact || !pad) ? .subheadline : .system(size: 13)).foregroundStyle(PP.muted).lineSpacing(3)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 2).padding(.top, 12).padding(.bottom, 2)
     }

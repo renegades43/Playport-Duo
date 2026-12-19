@@ -29,7 +29,7 @@ struct PanelFit<Content: View>: View {
             default: return false
             }
         }
-        return nav.setup || nav.signIn || nav.page == .home || nav.page == .library
+        return nav.setup || nav.signIn || nav.page == .home || nav.page == .library || nav.page == .downloads
     }
 
     var body: some View {
@@ -43,7 +43,11 @@ struct PanelFit<Content: View>: View {
                                     bottom: system.bottom, trailing: max(system.trailing, Self.side))
             let layout = WindowLayout(width: full.width - insets.leading - insets.trailing,
                                       height: full.height - insets.top - insets.bottom, flexible: flexible)
-            let scale = layout.scale
+            // All three touch tabs can reflow even in a short cover window.
+            let touchTab = router.controller == nil && !nav.onGamePage && !nav.settings && !nav.setup
+                && !nav.signIn && modal.content == nil
+            let usable = full.width - insets.leading - insets.trailing
+            let scale = touchTab && usable >= 300 ? CGFloat(1) : layout.scale
             content
                 .safeAreaPadding(EdgeInsets(top: insets.top / scale, leading: insets.leading / scale,
                                             bottom: insets.bottom / scale, trailing: insets.trailing / scale))
