@@ -108,14 +108,10 @@ struct SetupCheckSettings: View {
                  : "Tap to switch between LocalDevVPN and Duo Loop. Disconnect the old VPN first.",
                subtitleLines: nil, value: useLoop ? "Duo Loop" : "LocalDevVPN", hint: "Switch") {
             vpnMessage = nil
-            guard !madeira.busy, madeira.pending == nil else { return }
-            madeira.enabled = false
-            madeira.resetGuide()
-            UserDefaults.standard.removeObject(forKey: "duo.madeira.loopEdited")
-            useLoop.toggle()
+            madeira.selectOtherVPN()
         }.disabled(madeira.busy || madeira.pending != nil)
         if #available(iOS 27, *), method == .builtIn || madeira.pending != nil {
-            MadeiraRows(loop: useLoop)
+            MadeiraRows()
         }
         if method == .builtIn, !BuiltInJit.helperBundled {
             // Found before any check: the helper extension was removed (a re-signer, or

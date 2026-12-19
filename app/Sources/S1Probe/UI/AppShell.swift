@@ -322,7 +322,7 @@ struct AppShell: View {
         if dimmer.dimmed { return dimmer.wake() }
         dimmer.input()
         // A sheet over the shell (JIT setup) has the screen; alerts take touch only.
-        guard !setup.presented else { return }
+        guard !setup.presented, !MadeiraJIT.shared.guidePresented else { return }
         // The system share sheet (Report a problem, a dev build's logs): B closes it.
         if ProblemReport.sheetUp { return ProblemReport.sheetPress(b) }
         // The controller keyboard or a picker takes every press while it is up.

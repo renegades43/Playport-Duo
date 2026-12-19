@@ -4,12 +4,13 @@ Community build of [Playport](https://github.com/playportdev/playport) for both 
 
 This optional setting uses [Madeira’s shortcut](https://www.icloud.com/shortcuts/0cd955d14dd240e3aa3fed5fa9248a37) and its [documented start and restore actions](https://github.com/willfaust/Madeira/blob/fbad430410b4075192166172447c859714726de9/docs/JIT.md). It pauses cellular data during built-in JIT setup. Wi-Fi launches use the normal flow. A persistent reset can still require Wi-Fi. This needs testing on a phone.
 
-1. In **Settings → Setup check**, select **Built-in** and check **VPN app**. Tap **Set up Madeira JIT**.
-2. Tap **Add Madeira JIT** and review the actions in Shortcuts. Add it under the name **Madeira JIT**, return to Playport and tap **I have the shortcut**. Skip the import if you already have it. [Backup shortcut file](https://github.com/willfaust/Madeira/raw/fbad430410b4075192166172447c859714726de9/app/Madeira/Madeira%20JIT.shortcut).
-3. **Duo Loop only** · Tap **Edit Madeira JIT**. Replace the LocalDevVPN action under \`start\` with **Set VPN → Connect → Duo Loop** and the one under \`vpn-off\` with **Set VPN → Disconnect → Duo Loop**. Keep \`vpn-restore\` unchanged. Save and return to confirm both actions. LocalDevVPN users skip this step.
-4. Finish pairing if needed. Disconnect Wi-Fi, leave cellular data on, then tap **Test & enable** and review the prompts. Automatic mode turns on after JIT readiness passes, Shortcuts acknowledges recovery and the cellular connection returns. Check your VPN and try a downloaded game to verify activation.
+Open **Settings → Setup check → Set up Madeira JIT** with **Built-in** selected. If pairing is needed, do that on Wi-Fi first. The guide shows your VPN and can suggest the other app if only that one is installed.
 
-If Shortcuts stops or the app closes, reopen Playport. If needed, tap **Restore network** in Setup check. If the shortcut is missing or blocked, restore cellular data and the VPN manually and confirm in Setup check. Playport stores the pending restore command without retaining the name of your previous VPN.
+1. **Add the shortcut.** Tap **Open in Shortcuts**, review the actions and tap **Add Shortcut**. Keep the name **Madeira JIT**. Return to Playport and tap **I added it**. Already installed? Skip the import.
+2. **Duo Loop only.** Tap **Edit Madeira JIT**. Replace the two LocalDevVPN actions in their original spots. Under \`start\`, set **Set VPN → Connect → Duo Loop**. Under \`vpn-off\`, set **Set VPN → Disconnect → Duo Loop**. Leave \`vpn-restore\` alone. Save and return to Playport. LocalDevVPN users skip this step.
+3. **Test on cellular.** Disconnect Wi-Fi and leave data on. Tap **Test & enable** and allow the prompts. The test checks readiness and waits for data to come back. Check your VPN and start a downloaded game to verify activation.
+
+Use **Back** to revisit a step without clearing progress. **Close** saves confirmed steps. If recovery was interrupted, reopen Playport and select **Restore network**. If Shortcuts is unavailable, restore cellular data and the VPN manually before confirming. [Backup shortcut file](https://github.com/willfaust/Madeira/raw/fbad430410b4075192166172447c859714726de9/app/Madeira/Madeira%20JIT.shortcut).
 
 ### Built-in JIT connection resets
 
@@ -43,7 +44,7 @@ Tap the game with three fingers or hold Home on a controller, then choose **Disp
 
 Existing per-game choices are preserved. Reset now selects Auto. Choose Fit at 100% to disable border detection, or use its Zoom adjustment for manual control. Fill crops the edges. Stretch lets you set width and height separately.
 
-Duo 0.5.9 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is nine higher than the corresponding upstream release.
+Duo 0.5.10 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is ten higher than the corresponding upstream release.
 
 ### Feather
 

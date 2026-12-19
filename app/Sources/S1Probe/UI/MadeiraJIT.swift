@@ -23,6 +23,8 @@ final class MadeiraJIT: ObservableObject {
     private var preparing = false
     private var holding = false
     @Published private(set) var busy = false
+    @Published var guidePresented = false
+    @Published private(set) var wifi = false
     @Published private(set) var cellular = false
     @Published private(set) var message = ""
     @Published private(set) var pending: MadeiraShortcut.Restore? {
@@ -37,6 +39,7 @@ final class MadeiraJIT: ObservableObject {
         monitor.pathUpdateHandler = { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                self.wifi = self.monitor.currentPath.usesInterfaceType(.wifi)
                 self.cellular = self.onCellular
             }
         }
@@ -167,7 +170,7 @@ final class MadeiraJIT: ObservableObject {
             switch result {
             case .cancelled: reason = "Shortcut cancelled."
             case .timeout: reason = "No shortcut reply after 60 seconds."
-            default: reason = "Check the shortcut name and its VPN actions in Shortcuts."
+            default: reason = "In Shortcuts, check that the name is Madeira JIT and both VPN actions use the right app."
             }
             await putBack(reason)
             return false
@@ -179,7 +182,7 @@ final class MadeiraJIT: ObservableObject {
         guard pending != nil, !restoring, !expired else { return false }
         guard ok, !Task.isCancelled, await foreground(), !expired, !TitleLaunch.shared.running else {
             let reset = BuiltInJitStatus.shared.status == JitConnection.resetStatus
-            await putBack(reset ? "Reset (54). Try Wi-Fi or another phone’s hotspot." : "Check JIT failed. See the JIT status in Setup check.")
+            await putBack(reset ? "Reset (54). Try Wi-Fi or another phone’s hotspot." : "JIT didn’t start. Check the VPN connection and try again.")
             return false
         }
         if test {
@@ -203,14 +206,23 @@ final class MadeiraJIT: ObservableObject {
         return true
     }
 
+    func selectOtherVPN() {
+        guard !busy, pending == nil else { return }
+        enabled = false
+        resetGuide()
+        defaults.removeObject(forKey: "duo.madeira.loopEdited")
+        defaults.set(!LocalDevVPN.usesLoop, forKey: LocalDevVPN.preference)
+    }
+
     func resetGuide() {
         guard !busy, pending == nil else { return }
         message = ""
     }
 
-    func testAndEnable() async {
-        guard !enabled, !busy, pending == nil else { return }
-        if await begin(test: true) { enabled = true }
+    func testAndEnable() async -> Bool {
+        guard !busy, pending == nil, await begin(test: true) else { return false }
+        enabled = true
+        return true
     }
 
     private var expired = false
@@ -239,7 +251,7 @@ final class MadeiraJIT: ObservableObject {
         let result = await run(plan.rawValue)
         if case .success = result {
             pending = nil
-            message = note + " Shortcut completed."
+            message = note
         } else {
             message = "Restore was not confirmed. Check Cellular Data and your VPN manually, or tap Restore network."
         }
@@ -288,113 +300,307 @@ final class MadeiraJIT: ObservableObject {
 struct MadeiraRows: View {
     @ObservedObject private var flow = MadeiraJIT.shared
     @ObservedObject private var jit = BuiltInJitStatus.shared
-    @AppStorage("duo.madeira.added") private var added = false
-    @AppStorage("duo.madeira.loopEdited") private var edited = false
-    @State private var showing = false
-    @State private var linkError = ""
-    let loop: Bool
 
     var body: some View {
-        if flow.pending != nil && !flow.busy {
-            PadRow(id: "set:setup:madeiraRestore", title: "Restore network", subtitle: flow.message,
-                   subtitleLines: nil, hint: "Restore") { flow.restore() }
-            PadRow(id: "set:setup:madeiraClear", title: "I restored data and VPN manually",
-                   subtitle: "Clear the pending recovery without running Shortcuts.", subtitleLines: nil) {
-                flow.clearAfterManualRestore()
+        PadRow(id: "set:setup:madeiraGuide", title: title, subtitle: explanation,
+               subtitleLines: nil, accessory: .chevron, hint: "Open") {
+            guard !flow.busy else { return }
+            if !jit.pairingFile && flow.pending == nil {
+                guard !jit.busy, !OnDevicePairing.shared.busy else { return }
+                JitSetup.shared.begin()
+                return
             }
-        } else if flow.busy {
-            SettingsNote(text: flow.message)
-        } else if flow.enabled {
+            flow.resetGuide()
+            flow.guidePresented = true
+        }
+        .sheet(isPresented: $flow.guidePresented, onDismiss: { flow.guidePresented = false }) {
+            MadeiraGuide()
+                .preferredColorScheme(.dark)
+                .interactiveDismissDisabled(flow.busy)
+                .onOpenURL { flow.received($0) }
+        }
+        if flow.enabled && flow.pending == nil && !flow.busy {
             PadRow(id: "set:setup:madeiraAuto", title: "Automatic Madeira JIT",
-                   subtitle: "Pause data for built-in JIT on cellular. Wi-Fi stays unchanged.",
-                   subtitleLines: nil, accessory: .toggle(true), hint: "Turn off") {
+                   accessory: .toggle(true), hint: "Turn off") {
                 guard !flow.busy, flow.pending == nil else { return }
-                showing = false
                 flow.enabled = false
             }
-            PadRow(id: "set:setup:madeiraTest", title: "Test Madeira JIT",
-                   subtitle: flow.message.isEmpty ? networkHint : flow.message,
-                   subtitleLines: nil, hint: "Test") {
-                guard !flow.busy, !jit.busy else { return }
-                Task { _ = await flow.begin(test: true) }
-            }.disabled(jit.busy)
-        } else if !showing {
-            PadRow(id: "set:setup:madeiraGuide", title: "Set up Madeira JIT",
-                   subtitle: "Play on cellular with " + LocalDevVPN.name + ". Shortcuts briefly pauses data while JIT starts.",
-                   subtitleLines: nil, accessory: .chevron, hint: "Set up") {
-                linkError = ""
-                flow.resetGuide()
-                showing = true
-            }
-        } else {
-            guide
-            if !linkError.isEmpty { SettingsNote(text: linkError) }
-            PadRow(id: "set:setup:madeiraClose", title: "Finish later", hint: "Close") { showing = false }
         }
     }
 
-    private var networkHint: String {
-        if !jit.pairingFile { return "Finish pairing in Setup check first." }
-        if jit.busy { return "Wait for the current JIT check to finish." }
-        if !flow.cellular { return "Turn on cellular data and disconnect Wi-Fi. Leave data on for the test." }
-        return "Data pauses briefly. Allow the prompts in Shortcuts. Playport checks JIT and waits for data to return."
+    private var title: String {
+        if flow.busy { return "Madeira JIT" }
+        if flow.pending != nil { return "Restore network" }
+        if !jit.pairingFile { return "Pair for Madeira JIT" }
+        return flow.enabled ? "Check Madeira JIT" : "Set up Madeira JIT"
     }
 
-    @ViewBuilder private var guide: some View {
-        switch MadeiraShortcut.step(added: added, loop: loop, edited: edited) {
-        case .install:
-            PadSectionHeader(text: loop ? "1 of 3 · Duo Loop" : "1 of 2 · LocalDevVPN")
-            PadRow(id: "set:setup:madeiraAdd", title: "Add Madeira JIT",
-                   subtitle: "Tap Add Shortcut in Shortcuts. Keep the name Madeira JIT, then return here.",
-                   subtitleLines: nil, accessory: .chevron, hint: "Add") {
-                open(MadeiraShortcut.install)
-            }
-            PadRow(id: "set:setup:madeiraAdded", title: "I have the shortcut", hint: "Next") {
-                linkError = ""
-                added = true
-            }
-        case .editLoop:
-            PadSectionHeader(text: "2 of 3 · Duo Loop")
-            PadRow(id: "set:setup:madeiraEdit", title: "Edit Madeira JIT",
-                   subtitle: "Replace the two LocalDevVPN actions. Search for Set VPN in Shortcuts.\n\nUnder start\nSet VPN → Connect → Duo Loop\n\nUnder vpn-off\nSet VPN → Disconnect → Duo Loop\n\nLeave vpn-restore alone. Save and return here.",
-                   subtitleLines: nil, accessory: .chevron, hint: "Edit") {
-                open(MadeiraShortcut.editor)
-            }
-            PadRow(id: "set:setup:madeiraEdited", title: "Both actions use Duo Loop", hint: "Next") {
-                linkError = ""
-                edited = true
-            }
-            startOver
-        case .test:
-            PadSectionHeader(text: loop ? "3 of 3 · Duo Loop" : "2 of 2 · LocalDevVPN")
-            if !flow.message.isEmpty { SettingsNote(text: flow.message) }
-            if !jit.busy, jit.pairingFile, flow.cellular {
-                PadRow(id: "set:setup:madeiraEnable", title: "Test & enable",
-                       subtitle: networkHint, subtitleLines: nil, hint: "Test") {
-                    guard !jit.busy else { return }
-                    Task { await flow.testAndEnable() }
+    private var explanation: String {
+        if flow.busy || flow.pending != nil { return flow.message }
+        if !jit.pairingFile { return "Pair on Wi-Fi first, then return here for cellular setup." }
+        return flow.enabled ? "Automatic on cellular with " + LocalDevVPN.name + ". Tap to test or review."
+                            : "Play on cellular. The guide saves your place when you switch apps."
+    }
+}
+
+// Keep a single sheet alive through both app switches and the network test.
+// Visiting an earlier page never erases the player's confirmations.
+private struct MadeiraGuide: View {
+    private typealias Step = MadeiraShortcut.Step
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var flow = MadeiraJIT.shared
+    @ObservedObject private var jit = BuiltInJitStatus.shared
+    @AppStorage(LocalDevVPN.preference) private var loop = false
+    @AppStorage("duo.madeira.added") private var added = false
+    @AppStorage("duo.madeira.loopEdited") private var edited = false
+    @State private var reviewing: Step?
+    @State private var opened: Step?
+    @State private var linkError = ""
+    @State private var suggestSwitch = false
+    @State private var passed = false
+    @State private var failed = false
+    @State private var showHelp = false
+
+    private var page: Step {
+        reviewing ?? (flow.enabled ? .test : MadeiraShortcut.step(added: added, loop: loop, edited: edited))
+    }
+
+    private var state: MadeiraShortcut.TestState {
+        .current(paired: jit.pairingFile, checking: jit.busy, wifi: flow.wifi, cellular: flow.cellular)
+    }
+
+    private var inGuide: Bool {
+        !flow.busy && flow.pending == nil && !passed && !suggestSwitch
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                if inGuide, let previous = page.previous(loop: loop) {
+                    Button { go(previous) } label: {
+                        Label("Back", systemImage: "chevron.left").frame(minHeight: 46)
+                    }
                 }
-            } else {
-                SettingsNote(text: networkHint + " Test & enable will appear here when ready.")
+                Spacer()
+                if !flow.busy && !passed {
+                    Button("Close") { dismiss() }.frame(minHeight: 46)
+                }
             }
-            startOver
+            .padding(.horizontal, 20)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if flow.busy {
+                        ProgressView().controlSize(.large)
+                        heading(flow.message)
+                        Text("Allow any prompts in Shortcuts. Playport will check the connection when you return.")
+                    } else if flow.pending != nil {
+                        recovery
+                    } else if passed {
+                        Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(PP.ok)
+                        heading("Cellular setup complete")
+                        Text("JIT passed and data is back on. Check your VPN, then try a downloaded game. Madeira will run automatically on cellular.")
+                        primary("Done") { dismiss() }
+                    } else if suggestSwitch {
+                        suggestion
+                    } else {
+                        progress
+                        switch page {
+                        case .install: install
+                        case .editLoop: edit
+                        case .test: test
+                        }
+                        if !linkError.isEmpty { Text(linkError).foregroundStyle(PP.accent) }
+                    }
+                }
+                .font(.body)
+                .foregroundStyle(PP.soft)
+                .frame(maxWidth: 510, alignment: .leading)
+                .padding(22)
+                .frame(maxWidth: .infinity)
+            }
+            .id(page)
+        }
+        .tint(PP.accent)
+        .background(PP.background.ignoresSafeArea())
+        .onAppear {
+            guard flow.pending == nil, !flow.busy, !flow.enabled else { return }
+            let app = UIApplication.shared
+            suggestSwitch = MadeiraShortcut.suggestSwitch(loop: loop,
+                hasLoop: app.canOpenURL(URL(string: "duoloop://enable")!),
+                hasLocal: app.canOpenURL(URL(string: "localdevvpn://enable")!))
+        }
+        .onChange(of: loop) { _, _ in
+            reviewing = nil
+            opened = nil
+            passed = false
         }
     }
 
-    private var startOver: some View {
-        PadRow(id: "set:setup:madeiraReset", title: "Review setup", hint: "Review") {
-            linkError = ""
-            flow.resetGuide()
-            added = false
-            edited = false
+    private var progress: some View {
+        let number = page.number(loop: loop)
+        let total = Step.test.number(loop: loop)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Step \(number) of \(total)  ·  \(loop ? "Duo Loop" : "LocalDevVPN")")
+                .font(.headline).foregroundStyle(PP.accent)
+            ProgressView(value: Double(number), total: Double(total))
         }
+    }
+
+    private var suggestion: some View {
+        let other = loop ? "LocalDevVPN" : "Duo Loop"
+        return VStack(alignment: .leading, spacing: 16) {
+            heading("Use \(other)?")
+            Text("Playport found \(other) on this phone. Your current choice is \(LocalDevVPN.name). Disconnect the old VPN before switching.")
+            primary("Use \(other)") {
+                flow.selectOtherVPN()
+                suggestSwitch = false
+            }
+            secondary("Keep \(LocalDevVPN.name)") { suggestSwitch = false }
+        }
+    }
+
+    @ViewBuilder private var install: some View {
+        heading("Add the shortcut")
+        Text("In Shortcuts, tap **Add Shortcut**. Keep the name **Madeira JIT** and switch back to Playport.")
+        if opened == .install {
+            primary("I added it") { installed() }
+            secondary("Open the link again") { open(MadeiraShortcut.install) }
+        } else {
+            primary("Open in Shortcuts") { open(MadeiraShortcut.install) }
+            secondary("I already have Madeira JIT") { installed() }
+        }
+    }
+
+    @ViewBuilder private var edit: some View {
+        heading("Use Duo Loop")
+        Text("In Madeira JIT, replace the two LocalDevVPN actions with **Set VPN**. Keep each one in the same spot.")
+        vpnCard("1", "Connect", "start")
+        vpnCard("2", "Disconnect", "vpn-off")
+        Text("Leave **vpn-restore** alone. Save and return here.")
+        DisclosureGroup("How do I replace an action?", isExpanded: $showHelp) {
+            Text("Search for Set VPN. Drag it next to the old action, choose Connect or Disconnect, then tap the VPN name and pick Duo Loop. Remove the old LocalDevVPN action. Repeat for the other one.")
+                .padding(.top, 8)
+        }
+        if opened == .editLoop {
+            primary("Both actions are set") { configured() }
+            secondary("Reopen the editor") { open(MadeiraShortcut.editor) }
+        } else {
+            primary("Edit Madeira JIT") { open(MadeiraShortcut.editor) }
+            secondary("I already changed both actions") { configured() }
+        }
+    }
+
+    private func vpnCard(_ number: String, _ action: String, _ branch: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(number).font(.headline).foregroundStyle(PP.onAccent)
+                .frame(width: 30, height: 30).background(PP.accent, in: Circle())
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Under “\(branch)”").font(.subheadline)
+                Text("Set VPN → \(action) → Duo Loop").font(.headline).foregroundStyle(PP.text)
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(PP.raised, in: RoundedRectangle(cornerRadius: 15))
+    }
+
+    @ViewBuilder private var test: some View {
+        heading("Test on cellular")
+        if failed {
+            Text(flow.message.isEmpty ? "Close any running game, then try again." : flow.message)
+                .foregroundStyle(PP.accent)
+        }
+        switch state {
+        case .pairing:
+            Text("Close this guide and tap Pair for Madeira JIT on Wi-Fi first.")
+        case .checking:
+            ProgressView("Finishing the current JIT check…")
+        case .disconnectWiFi:
+            Text("Open Control Center and disconnect Wi-Fi. Leave cellular data on. This screen updates automatically.")
+        case .turnOnData:
+            Text("Turn on cellular data and disconnect Wi-Fi or Ethernet. Wait for your cellular connection.")
+        case .ready:
+            Label("Cellular connected", systemImage: "checkmark.circle.fill")
+                .font(.headline).foregroundStyle(PP.ok)
+        }
+        Text("Shortcuts briefly turns data off, then back on. Allow the prompts. No game will start.")
+        primary(failed ? "Try again" : flow.enabled ? "Run test" : "Test & enable") {
+            guard state == .ready, !flow.busy else { return }
+            failed = false
+            Task {
+                let success = await flow.testAndEnable()
+                passed = success
+                failed = !success
+            }
+        }
+        .disabled(state != .ready)
+        .opacity(state == .ready ? 1 : 0.5)
+        if failed {
+            secondary("Check the shortcut") { go(loop ? .editLoop : .install) }
+        }
+    }
+
+    @ViewBuilder private var recovery: some View {
+        heading("Restore your connection")
+        Text("Playport couldn’t confirm that your data and VPN are back. Allow Shortcuts to finish before trying again.")
+        primary("Restore network") {
+            failed = false
+            flow.restore()
+        }
+        Text("If the shortcut is missing, turn cellular data back on and restore your VPN in Settings first.")
+        secondary("I restored both manually") {
+            flow.clearAfterManualRestore()
+            failed = false
+        }
+    }
+
+    private func installed() {
+        added = true
+        go(loop ? .editLoop : .test)
+    }
+
+    private func configured() {
+        edited = true
+        go(.test)
+    }
+
+    private func go(_ step: Step) {
+        reviewing = step
+        opened = nil
+        linkError = ""
+        failed = false
+        showHelp = false
     }
 
     private func open(_ url: URL?) {
+        let step = page
         linkError = ""
-        guard let url else { linkError = "Open Madeira JIT in Shortcuts."; return }
-        UIApplication.shared.open(url, options: [:]) { opened in
-            if !opened { linkError = "Check that Shortcuts is installed, then try again." }
+        Task {
+            guard let url, await UIApplication.shared.open(url, options: [:]) else {
+                linkError = "Couldn’t open the link. Check that Shortcuts is installed and try again."
+                return
+            }
+            // Opening the app changes the prompt, never the saved step.
+            if step == page { opened = step }
         }
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.title.bold()).foregroundStyle(PP.text)
+    }
+
+    private func primary(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.headline).foregroundStyle(PP.onAccent)
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .background(PP.accent, in: RoundedRectangle(cornerRadius: 15))
+        }.buttonStyle(.plain)
+    }
+
+    private func secondary(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.body.weight(.medium)).foregroundStyle(PP.text)
+                .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 }

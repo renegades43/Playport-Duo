@@ -23,6 +23,11 @@
 	<array>
 		<string>audio</string>
 	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>duoloop</string>
+		<string>localdevvpn</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Playport Duo</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

@@ -158,6 +158,40 @@ extension JitFailureReasonTests {
         XCTAssertNil(MadeiraShortcut.Request().parse(editor))
     }
 
+    func testMadeiraBackAndProgressFollowSelectedVPN() {
+        typealias Step = MadeiraShortcut.Step
+        for loop in [true, false] {
+            var page: Step? = .test
+            let pages: [Step] = loop ? [.test, .editLoop, .install] : [.test, .install]
+            for (index, expected) in pages.enumerated() {
+                XCTAssertEqual(page, expected)
+                XCTAssertEqual(page?.number(loop: loop), pages.count - index)
+                page = page?.previous(loop: loop)
+            }
+            XCTAssertNil(page)
+        }
+    }
+
+    func testMadeiraHintsMatchConnectionAndPairing() {
+        typealias State = MadeiraShortcut.TestState
+        for bits in 0..<16 {
+            let state = State.current(paired: bits & 1 != 0, checking: bits & 2 != 0,
+                                      wifi: bits & 4 != 0, cellular: bits & 8 != 0)
+            XCTAssertEqual(state == .ready, bits == 9)
+        }
+        XCTAssertEqual(State.current(paired: true, checking: false, wifi: true, cellular: false), .disconnectWiFi)
+        XCTAssertEqual(State.current(paired: true, checking: false, wifi: false, cellular: false), .turnOnData)
+    }
+
+    func testMadeiraOnlySuggestsTheSoleAvailableAlternative() {
+        for loop in [true, false] {
+            XCTAssertFalse(MadeiraShortcut.suggestSwitch(loop: loop, hasLoop: true, hasLocal: true))
+            XCTAssertFalse(MadeiraShortcut.suggestSwitch(loop: loop, hasLoop: false, hasLocal: false))
+            XCTAssertFalse(MadeiraShortcut.suggestSwitch(loop: loop, hasLoop: loop, hasLocal: !loop))
+            XCTAssertTrue(MadeiraShortcut.suggestSwitch(loop: loop, hasLoop: !loop, hasLocal: loop))
+        }
+    }
+
     func testMadeiraSetupNeverEnablesAfterPartialSuccess() {
         for bits in 0..<16 {
             XCTAssertEqual(MadeiraShortcut.canEnable(ready: bits & 1 != 0,

@@ -35,8 +35,8 @@ class FeedTests(unittest.TestCase):
 
     def test_duo_patch_tracks_upstream(self):
         version = runpy.run_path("build/duo/version.py")["duo_version"]
-        self.assertEqual(version("0.5.0"), "0.5.9")
-        self.assertEqual(version("0.5.1"), "0.5.10")
+        self.assertEqual(version("0.5.0"), "0.5.10")
+        self.assertEqual(version("0.5.1"), "0.5.11")
         self.assertEqual(version("0.6.0"), "0.6.0")
 
     def test_feed(self):
@@ -60,6 +60,8 @@ class FeedTests(unittest.TestCase):
     def test_companion_handoff(self):
         source = Path("build/duo/loop/DuoLoop.swift").read_text()
         client = Path("app/Sources/S1Probe/LocalDevVPN.swift").read_text()
+        info = plistlib.loads(Path("app/Info.plist").read_bytes())
+        self.assertEqual(set(info["LSApplicationQueriesSchemes"]), {"duoloop", "localdevvpn"})
         self.assertIn('url.scheme == "duoloop"', source)
         routes = Path("app/PlayportKit/Sources/PlayportKit/SetupChecklist.swift").read_text()
         self.assertIn('case duoLoop = "duoloop"', routes)

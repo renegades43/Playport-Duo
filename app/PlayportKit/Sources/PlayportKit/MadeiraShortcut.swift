@@ -14,8 +14,37 @@ public enum MadeiraShortcut {
         return link.url
     }
 
-    public enum Step: Equatable, Sendable {
+    public enum Step: Int, Sendable {
         case install, editLoop, test
+
+        public func previous(loop: Bool) -> Step? {
+            switch self {
+            case .install: return nil
+            case .editLoop: return .install
+            case .test: return loop ? .editLoop : .install
+            }
+        }
+
+        public func number(loop: Bool) -> Int {
+            self == .test && !loop ? 2 : rawValue + 1
+        }
+    }
+
+    public enum TestState: Equatable, Sendable {
+        case pairing, checking, disconnectWiFi, turnOnData, ready
+
+        public static func current(paired: Bool, checking: Bool, wifi: Bool, cellular: Bool) -> Self {
+            if !paired { return .pairing }
+            if checking { return .checking }
+            if wifi { return .disconnectWiFi }
+            return cellular ? .ready : .turnOnData
+        }
+    }
+
+    // Only suggest a change when the selected app cannot be opened and the
+    // other one can. A scheme match does not prove VPN configuration or consent.
+    public static func suggestSwitch(loop: Bool, hasLoop: Bool, hasLocal: Bool) -> Bool {
+        loop ? !hasLoop && hasLocal : !hasLocal && hasLoop
     }
 
     // Only explicit confirmations advance the guide. Opening a URL doesn't
