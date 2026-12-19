@@ -145,6 +145,50 @@ extension JitFailureReasonTests {
 }
 
 extension JitFailureReasonTests {
+    @MainActor
+    func testMadeiraDirectRequestsNeverUseOtherVPN() async {
+        for stop in [true, false] {
+            for accepted in [true, false] {
+                var attempts: [String] = []
+                let opened = await VPNCompanion.duoLoop.open(stopping: stop, allowFallback: false) { url in
+                    attempts.append(url.absoluteString)
+                    return accepted
+                }
+                XCTAssertEqual(opened, accepted ? .duoLoop : nil)
+                let command = stop ? "disable" : "enable"
+                XCTAssertEqual(attempts, ["duoloop://\(command)?scheme=playport"])
+            }
+        }
+    }
+
+    func testMadeiraUsesExistingRouteAndAvoidsOtherVPN() {
+        typealias Start = MadeiraShortcut.LoopStart
+        for bits in 0..<8 {
+            let start = Start.plan(loopRoute: bits & 1 != 0, tunnel: bits & 2 != 0, other: bits & 4 != 0)
+            XCTAssertEqual(start, bits == 0 ? .connect : bits & 1 != 0 ? .keep : .blocked)
+        }
+    }
+
+    func testMadeiraOnlyStopsTheLoopItStarted() throws {
+        typealias Restore = MadeiraShortcut.Restore
+        XCTAssertEqual(Restore.beforeStart(manageLoop: false, openedHere: true), .disconnect)
+        XCTAssertEqual(Restore.beforeStart(manageLoop: false, openedHere: false), .data)
+        let keep = Restore.beforeStart(manageLoop: true, openedHere: false)
+        XCTAssertEqual(keep.shortcutInput, "done cellular")
+        XCTAssertNil(keep.afterData)
+        let plan = Restore.beforeStart(manageLoop: true, openedHere: true)
+        let recovered = try XCTUnwrap(Restore(rawValue: plan.rawValue))
+        XCTAssertEqual(recovered.shortcutInput, "done cellular")
+        XCTAssertNotNil(MadeiraShortcut.Request().url(input: try XCTUnwrap(recovered.shortcutInput)))
+        let remaining = try XCTUnwrap(recovered.afterData)
+        XCTAssertEqual(Restore(rawValue: remaining.rawValue), .stopLoop)
+        XCTAssertNil(remaining.shortcutInput)
+        XCTAssertNil(remaining.afterData)
+        for marker in [plan, remaining] {
+            XCTAssertNil(MadeiraShortcut.Request().url(input: marker.rawValue))
+        }
+    }
+
     func testMadeiraGuideRequiresDuoLoopEditsOnlyForLoop() throws {
         for loop in [false, true] {
             for edited in [false, true] {

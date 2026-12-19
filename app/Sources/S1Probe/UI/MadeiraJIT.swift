@@ -12,6 +12,7 @@ import UIKit
 final class MadeiraJIT: ObservableObject {
     static let shared = MadeiraJIT()
     private static let pendingKey = "duo.madeira.restore"
+    nonisolated static let controlKey = "duo.madeira.directLoop"
     private let monitor = NWPathMonitor()
     private let defaults = UserDefaults.standard
     private var request: MadeiraShortcut.Request?
@@ -143,26 +144,48 @@ final class MadeiraJIT: ObservableObject {
         }
         let companion = LocalDevVPN.name
         message = "Connecting to " + companion + "…"
-        // If another tunnel is active, let Shortcuts capture it before any change.
-        let openedHere = !LocalDevVPN.tunnelUp && !monitor.currentPath.usesInterfaceType(.other)
-        if openedHere {
-            guard await connect() else {
-                message = "Connect \(LocalDevVPN.name) while data is on, then try again."
+        let direct = LocalDevVPN.usesLoop && defaults.bool(forKey: Self.controlKey)
+        let other = monitor.currentPath.usesInterfaceType(.other)
+        let openedHere: Bool
+        if direct {
+            let plan = MadeiraShortcut.LoopStart.plan(loopRoute: LocalDevVPN.companionRoute,
+                tunnel: LocalDevVPN.tunnelUp, other: other)
+            guard plan != .blocked else {
+                message = "Another VPN may be active. Disconnect it or connect Duo Loop, then try again."
                 return false
+            }
+            openedHere = plan == .connect
+            if openedHere {
+                guard await LocalDevVPN.setLoop(connected: true) else {
+                    message = "Open Duo Loop, approve its VPN connection and return here to try again."
+                    return false
+                }
+                // No cellular change yet. If the launch stops here, just undo the VPN.
+                pending = .stopLoop
+            }
+        } else {
+            // Preserve previously configured shortcuts and LocalDevVPN.
+            openedHere = !LocalDevVPN.tunnelUp && !other
+            if openedHere {
+                guard await connect() else {
+                    message = "Connect \(LocalDevVPN.name) while data is on, then try again."
+                    return false
+                }
             }
         }
         guard LocalDevVPN.name == companion else {
             enabled = false
-            message = "The VPN app changed. Check the shortcut actions for " + LocalDevVPN.name + " and try again."
+            message = "The VPN app changed. Review setup for " + LocalDevVPN.name + " and try again."
+            if pending != nil { await putBack(message) }
             return false
         }
         guard await foreground(), eligible, test || enabled, !Task.isCancelled, !TitleLaunch.shared.running else {
             message = "The connection changed. Check your VPN and try again."
+            if pending != nil { await putBack(message) }
             return false
         }
         message = "Waiting for Madeira JIT…"
-        // Persist the minimum recovery before leaving Playport. Never store VPN names.
-        pending = openedHere ? .disconnect : .data
+        pending = .beforeStart(manageLoop: direct, openedHere: openedHere)
         LocalDevVPN.log("Madeira JIT requested on cellular")
         let result = await run(MadeiraShortcut.start)
         guard case .success(let previous) = result else {
@@ -170,12 +193,28 @@ final class MadeiraJIT: ObservableObject {
             switch result {
             case .cancelled: reason = "Shortcut cancelled."
             case .timeout: reason = "No shortcut reply after 60 seconds."
-            default: reason = "In Shortcuts, check that the name is Madeira JIT and both VPN actions use the right app."
+            default:
+                reason = direct
+                    ? "Check the name Madeira JIT and remove the two old VPN actions. Tap Check the shortcut for help."
+                    : "Check the name Madeira JIT and the VPN actions in Shortcuts."
             }
             await putBack(reason)
             return false
         }
-        pending = .plan(connectedByApp: openedHere, previous: previous, companion: companion)
+        if direct {
+            // Only the data switch is delegated to Shortcuts. Its output cannot
+            // change which VPN Playport stops, including on cancellation or retry.
+            for _ in 0..<20 {
+                if (!onCellular && LocalDevVPN.companionRoute) || Task.isCancelled { break }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            guard !onCellular, !wifi, LocalDevVPN.companionRoute, !Task.isCancelled else {
+                await putBack("Check that Duo Loop is connected and Madeira JIT can turn cellular data off.")
+                return false
+            }
+        } else {
+            pending = .plan(connectedByApp: openedHere, previous: previous, companion: companion)
+        }
         message = "Checking game debugging…"
         armWatchdog()
         let ok = await prepare()
@@ -210,7 +249,10 @@ final class MadeiraJIT: ObservableObject {
         guard !busy, pending == nil else { return }
         enabled = false
         resetGuide()
-        defaults.removeObject(forKey: "duo.madeira.loopEdited")
+        if LocalDevVPN.usesLoop && defaults.bool(forKey: Self.controlKey) {
+            // LocalDevVPN needs its original actions. Revisit the import step.
+            defaults.removeObject(forKey: "duo.madeira.added")
+        }
         defaults.set(!LocalDevVPN.usesLoop, forKey: LocalDevVPN.preference)
     }
 
@@ -248,10 +290,21 @@ final class MadeiraJIT: ObservableObject {
         watchdog?.cancel()
         watchdog = nil
         message = "Restoring cellular data and VPN…"
-        let result = await run(plan.rawValue)
-        if case .success = result {
-            pending = nil
+        if let input = plan.shortcutInput {
+            if case .success = await run(input) {
+                // Persist the remaining step before opening Duo Loop. A retry
+                // after this point must not run the data shortcut a second time.
+                pending = plan.afterData
+            }
+        }
+        if pending == .stopLoop {
+            message = "Disconnecting Duo Loop…"
+            if await LocalDevVPN.setLoop(connected: false) { pending = nil }
+        }
+        if pending == nil {
             message = note
+        } else if pending == .stopLoop {
+            message = "Check Duo Loop. Tap Restore network to finish disconnecting it."
         } else {
             message = "Restore was not confirmed. Check Cellular Data and your VPN manually, or tap Restore network."
         }
@@ -352,7 +405,7 @@ private struct MadeiraGuide: View {
     @ObservedObject private var jit = BuiltInJitStatus.shared
     @AppStorage(LocalDevVPN.preference) private var loop = false
     @AppStorage("duo.madeira.added") private var added = false
-    @AppStorage("duo.madeira.loopEdited") private var edited = false
+    @AppStorage(MadeiraJIT.controlKey) private var directLoop = false
     @State private var reviewing: Step?
     @State private var opened: Step?
     @State private var linkError = ""
@@ -362,7 +415,7 @@ private struct MadeiraGuide: View {
     @State private var showHelp = false
 
     private var page: Step {
-        reviewing ?? (flow.enabled ? .test : MadeiraShortcut.step(added: added, loop: loop, edited: edited))
+        reviewing ?? (flow.enabled ? .test : MadeiraShortcut.step(added: added, loop: loop, edited: directLoop))
     }
 
     private var state: MadeiraShortcut.TestState {
@@ -461,42 +514,49 @@ private struct MadeiraGuide: View {
 
     @ViewBuilder private var install: some View {
         heading("Add the shortcut")
-        Text("In Shortcuts, tap **Add Shortcut**. Keep the name **Madeira JIT** and switch back to Playport.")
+        if !loop && directLoop {
+            Text("LocalDevVPN needs the original shortcut. Add it again and choose Replace for Madeira JIT, then come back.")
+        } else {
+            Text("In Shortcuts, tap **Add Shortcut**. Keep the name **Madeira JIT** and switch back to Playport.")
+        }
         if opened == .install {
             primary("I added it") { installed() }
             secondary("Open the link again") { open(MadeiraShortcut.install) }
         } else {
             primary("Open in Shortcuts") { open(MadeiraShortcut.install) }
-            secondary("I already have Madeira JIT") { installed() }
+            if loop || !directLoop {
+                secondary("I already have Madeira JIT") { installed() }
+            }
         }
     }
 
     @ViewBuilder private var edit: some View {
-        heading("Use Duo Loop")
-        Text("In Madeira JIT, replace the two LocalDevVPN actions with **Set VPN**. Keep each one in the same spot.")
-        vpnCard("1", "Connect", "start")
-        vpnCard("2", "Disconnect", "vpn-off")
-        Text("Leave **vpn-restore** alone. Save and return here.")
-        DisclosureGroup("How do I replace an action?", isExpanded: $showHelp) {
-            Text("Search for Set VPN. Drag it next to the old action, choose Connect or Disconnect, then tap the VPN name and pick Duo Loop. Remove the old LocalDevVPN action. Repeat for the other one.")
-                .padding(.top, 8)
-        }
+        heading("Remove two old actions")
+        Text("Playport handles Duo Loop now. Tap the **×** on these two rows in Shortcuts. Leave the spaces empty.")
+        removalCard("1", "Just above “Stop and output Current VPN”", "Connect to If Result")
+        removalCard("2", "Inside “If Text contains vpn-off”", "Disconnect")
+        Text("Either row may say **Unknown Action** or **LocalDevVPN**. Keep the cellular switches and **vpn-restore**.")
         if opened == .editLoop {
-            primary("Both actions are set") { configured() }
-            secondary("Reopen the editor") { open(MadeiraShortcut.editor) }
+            primary("Both rows are gone") { configured() }
+            secondary("Reopen the shortcut") { open(MadeiraShortcut.editor) }
         } else {
-            primary("Edit Madeira JIT") { open(MadeiraShortcut.editor) }
-            secondary("I already changed both actions") { configured() }
+            primary("Open Madeira JIT") { open(MadeiraShortcut.editor) }
+            secondary("I already removed both") { configured() }
+        }
+        DisclosureGroup("Already started the old setup?", isExpanded: $showHelp) {
+            Text("Remove any Connect or Disconnect rows you added in those two spots, including ones that say If Result or Duo Loop. Keep Get Current VPN and Stop and output. You don’t need to search for Set VPN or select a variable.")
+                .padding(.top, 8)
         }
     }
 
-    private func vpnCard(_ number: String, _ action: String, _ branch: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text(number).font(.headline).foregroundStyle(PP.onAccent)
-                .frame(width: 30, height: 30).background(PP.accent, in: Circle())
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Under “\(branch)”").font(.subheadline)
-                Text("Set VPN → \(action) → Duo Loop").font(.headline).foregroundStyle(PP.text)
+    private func removalCard(_ number: String, _ location: String, _ action: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(number + ". " + location).font(.subheadline.weight(.medium))
+            HStack(spacing: 8) {
+                Text(action).font(.headline).foregroundStyle(PP.text)
+                Spacer()
+                Image(systemName: "xmark.circle.fill").foregroundStyle(PP.accent)
+                    .accessibilityLabel("Remove in Shortcuts")
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
@@ -522,7 +582,11 @@ private struct MadeiraGuide: View {
             Label("Cellular connected", systemImage: "checkmark.circle.fill")
                 .font(.headline).foregroundStyle(PP.ok)
         }
-        Text("Shortcuts briefly turns data off, then back on. Allow the prompts. No game will start.")
+        if loop && directLoop {
+            Text("Playport handles Duo Loop. Allow Shortcuts to turn cellular data off and back on. The test won’t start a game.")
+        } else {
+            Text("Shortcuts briefly turns data off, then back on. Allow the prompts. No game will start.")
+        }
         primary(failed ? "Try again" : flow.enabled ? "Run test" : "Test & enable") {
             guard state == .ready, !flow.busy else { return }
             failed = false
@@ -541,7 +605,11 @@ private struct MadeiraGuide: View {
 
     @ViewBuilder private var recovery: some View {
         heading("Restore your connection")
-        Text("Playport couldn’t confirm that your data and VPN are back. Allow Shortcuts to finish before trying again.")
+        if flow.pending == .stopLoop {
+            Text("Duo Loop still needs to disconnect. Retry here or disconnect it in Duo Loop.")
+        } else {
+            Text("Check cellular data and your VPN. Allow Shortcuts to finish before trying again.")
+        }
         primary("Restore network") {
             failed = false
             flow.restore()
@@ -555,11 +623,16 @@ private struct MadeiraGuide: View {
 
     private func installed() {
         added = true
+        if !loop || opened == .install {
+            flow.enabled = false
+            directLoop = false
+        }
         go(loop ? .editLoop : .test)
     }
 
     private func configured() {
-        edited = true
+        flow.enabled = false
+        directLoop = true
         go(.test)
     }
 

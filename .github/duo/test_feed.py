@@ -35,8 +35,8 @@ class FeedTests(unittest.TestCase):
 
     def test_duo_patch_tracks_upstream(self):
         version = runpy.run_path("build/duo/version.py")["duo_version"]
-        self.assertEqual(version("0.5.0"), "0.5.10")
-        self.assertEqual(version("0.5.1"), "0.5.11")
+        self.assertEqual(version("0.5.0"), "0.5.11")
+        self.assertEqual(version("0.5.1"), "0.5.12")
         self.assertEqual(version("0.6.0"), "0.6.0")
 
     def test_feed(self):

@@ -59,6 +59,24 @@ enum LocalDevVPN {
         request(stopping: false, then: then)
     }
 
+    // Madeira owns only the tunnel it started. No provider fallback, no
+    // restart on disable. Wait for the route and Playport's foreground return.
+    static func setLoop(connected: Bool) async -> Bool {
+        guard pending == nil else { return false }
+        // If a route appeared between planning and opening, don't claim it.
+        if connected && companionRoute { return false }
+        if !connected && !companionRoute { return true }
+        let opened = await VPNCompanion.duoLoop.open(stopping: !connected, allowFallback: false) { url in
+            await UIApplication.shared.open(url, options: [:])
+        }
+        guard opened == .duoLoop else { return false }
+        for _ in 0..<120 {
+            if UIApplication.shared.applicationState == .active, companionRoute == connected { return true }
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return false }
+        }
+        return false
+    }
+
     /// Only called by the explicit Restart button. Enabling an already
     /// connected LocalDevVPN is a no-op even when its tunnel has gone stale.
     static func restart(then: @escaping @MainActor (Outcome) -> Void) {
@@ -133,7 +151,12 @@ enum LocalDevVPN {
 
     /// Whether the phone routes 10.7.0.1 through a tunnel interface now. A
     /// connected UDP socket sends nothing; its local address is the route's.
-    nonisolated static var tunnelUp: Bool {
+    nonisolated static var tunnelUp: Bool { routeMatches(requireCompanion: false) }
+    nonisolated static var companionRoute: Bool { routeMatches(requireCompanion: true) }
+
+    // Duo Loop normally routes 10.7.0.1 through 10.7.1.1. Other VPNs
+    // sometimes route that destination too, so check the source subnet.
+    private nonisolated static func routeMatches(requireCompanion: Bool) -> Bool {
         let fd = socket(AF_INET, SOCK_DGRAM, 0)
         guard fd >= 0 else { return false }
         defer { close(fd) }
@@ -154,6 +177,7 @@ enum LocalDevVPN {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
         }
         guard named == 0 else { return false }
+        if requireCompanion, (UInt32(bigEndian: local.sin_addr.s_addr) >> 16) != 0x0A07 { return false }
 
         var list: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&list) == 0, let first = list else { return false }

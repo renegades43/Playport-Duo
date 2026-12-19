@@ -59,11 +59,42 @@ public enum MadeiraShortcut {
         ready && restoreAcknowledged && cellularReturned && sameProvider
     }
 
+    // A VPN that routes all traffic can also route the debug address. Only
+    // reuse a route in the companion subnet. Never disconnect an existing VPN.
+    public enum LoopStart: Equatable, Sendable {
+        case connect, keep, blocked
+
+        public static func plan(loopRoute: Bool, tunnel: Bool, other: Bool) -> Self {
+            if loopRoute { return .keep }
+            return tunnel || other ? .blocked : .connect
+        }
+    }
+
     public static let start = "start cellular"
     public enum Restore: String, Sendable {
         case data = "done cellular"
         case disconnect = "done cellular vpn-off"
         case previous = "done cellular vpn-restore"
+        // Internal recovery markers, never sent to Shortcuts.
+        case dataThenStopLoop = "duo.restore-data-then-stop"
+        case stopLoop = "duo.stop"
+
+        public var shortcutInput: String? {
+            switch self {
+            case .dataThenStopLoop: return Self.data.rawValue
+            case .stopLoop: return nil
+            default: return rawValue
+            }
+        }
+
+        public var afterData: Self? {
+            self == .dataThenStopLoop ? .stopLoop : nil
+        }
+
+        public static func beforeStart(manageLoop: Bool, openedHere: Bool) -> Self {
+            guard openedHere else { return .data }
+            return manageLoop ? .dataThenStopLoop : .disconnect
+        }
 
         public static func plan(connectedByApp: Bool, previous: String, companion: String) -> Self {
             let old = previous.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -93,7 +124,7 @@ public enum MadeiraShortcut {
         public init() {}
 
         public func url(input: String) -> URL? {
-            guard input == start || Restore(rawValue: input) != nil else { return nil }
+            guard input == start || Restore(rawValue: input)?.shortcutInput == input else { return nil }
             var link = URLComponents()
             link.scheme = "shortcuts"
             link.host = "x-callback-url"

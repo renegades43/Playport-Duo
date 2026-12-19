@@ -237,10 +237,10 @@ public enum VPNCompanion: String, Sendable {
 
     /// Only fall back when iOS rejects the URL. Never stop another provider.
     @MainActor
-    public func open(stopping: Bool, using launch: (URL) async -> Bool) async -> VPNCompanion? {
+    public func open(stopping: Bool, allowFallback: Bool = true, using launch: (URL) async -> Bool) async -> VPNCompanion? {
         let other: VPNCompanion = self == .duoLoop ? .localDevVPN : .duoLoop
         let command = stopping ? "disable" : "enable"
-        for app in stopping ? [self] : [self, other] {
+        for app in (stopping || !allowFallback) ? [self] : [self, other] {
             guard let url = URL(string: "\(app.rawValue)://\(command)?scheme=playport") else { continue }
             if await launch(url) { return app }
         }
