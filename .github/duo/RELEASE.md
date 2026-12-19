@@ -1,5 +1,9 @@
 Community build of [Playport](https://github.com/playportdev/playport) for both Duo displays with touch controls, controller switching and offline compatibility reports.
 
+### BioShock 2 on Steam
+
+For the original Steam edition (8850), Playport now opens the installed single-player game directly when it finds the expected 32-bit executable next to the launcher. This avoids a launcher crash before the game window opens. Game files stay unchanged. To restore the launcher, turn off **Options → Game → Direct single-player launch**. Multiplayer and other editions keep their usual launch paths. Gameplay still needs confirmation on a device.
+
 ### Touch navigation
 
 Home and Library now use larger game cards that adapt to the current window. Search, switch stores, filter games and manage downloads by touch. Connecting a supported gamepad brings back the controller layout. Disconnect it to return to touch.
@@ -24,7 +28,7 @@ Tap the game with three fingers or hold Home on a controller, then choose **Disp
 
 Existing per-game choices are preserved. Reset now selects Auto. Choose Fit at 100% to disable border detection, or use its Zoom adjustment for manual control. Fill crops the edges. Stretch lets you set width and height separately.
 
-Duo 0.5.5 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is five higher than the corresponding upstream release.
+Duo 0.5.6 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is six higher than the corresponding upstream release.
 
 ### Feather
 

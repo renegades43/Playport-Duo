@@ -289,6 +289,12 @@ final class LibraryModel: ObservableObject {
     @discardableResult
     func play(_ id: String, epicOffline: Bool = false, continuing: Bool = false,
               battleNetUpdate: BattleNetPlay.Update? = nil) async throws -> Bool {
+        // An existing install may still have the old launcher in the saved
+        // catalogue. Wait for adoption, including a change in Game options.
+        if id == "app-8850" {
+            if !scannedOnce && !scanning { refresh() }
+            await settled()
+        }
         guard catalog.title(id: id)?.canPlay == true, !TitleLaunch.shared.running, !TitleLaunch.shared.spent else { return false }
         // A Battle.net copy (PLA-514, decisions 0175 and 0177): the ban-risk notice before its first Play,
         // which goes on once accepted; declined, nothing starts. Then the update check (PLA-521), not while

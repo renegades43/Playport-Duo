@@ -1176,6 +1176,18 @@ private struct GameDetailPage: View {
     private func gameRows(_ t: InstalledTitle, _ g: SteamGame?) -> some View {
         let settings = launchSettings.binding(for: t.id)
         PadSectionHeader(text: "Game").id("game")
+        if let launcher = t.singlePlayerLauncher {
+            let direct = t.executable != launcher
+            PadRow(id: "opt:directSP", title: "Direct single-player launch",
+                   subtitle: direct ? "Starts BioShock 2 directly. Turn off to try the original launcher."
+                                    : "Uses the Steam launcher. Turn on if it closes before the game opens.",
+                   subtitleLines: nil, accessory: .toggle(direct), changed: !direct, style: .plain,
+                   hint: direct ? "Turn off" : "Turn on") {
+                guard job == nil, !library.scanning else { return }
+                library.setExecutable(t.id, direct ? launcher : nil)
+            }
+            .disabled(job != nil || library.scanning)
+        }
         if let g, t.source == .installed, branches.count > 1 {
             PadRow(id: "opt:version", title: "Version", value: BranchLabel.text(t.branch, in: g.info), accessory: .chevron,
                    style: .plain) { if job == nil { pickVersion(g) } }

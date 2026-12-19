@@ -99,6 +99,9 @@ public struct InstalledTitle: Codable, Equatable, Identifiable, Sendable {
     /// The executable the player picked on the game's page (`Adoption.candidates`),
     /// over adoption's own pick while it is there; kept across adoptions.
     public var chosenExecutable: String? = nil
+    /// Original Steam launcher when a direct single-player alternative was found.
+    /// Derived on each scan. Only the player's choice needs to persist.
+    public var singlePlayerLauncher: String? = nil
     /// The name the player gave the game (display only: the ID does not change).
     public var displayName: String? = nil
     /// When the player accepted the ban-risk notice of a title whose anti-cheat is allowed under
@@ -272,6 +275,16 @@ public enum Adoption {
                 // Steam starts its launch executable with the entry's arguments (Counter-Strike's
                 // `-game cstrike`); another executable picked in its place gets none.
                 if launch != nil { t.storeArguments = r.arguments.map(LaunchSettings.splitArguments).flatMap { $0.isEmpty ? nil : $0 } }
+                // The original BioShock 2 bootstrap can exit with c0000005
+                // before starting the game. Keep the receipt and store identity,
+                // but start its sibling game by default. A previous explicit
+                // choice below still wins, before architecture and API detection.
+                if r.appID == 8850, let launch, t.storeArguments == nil,
+                   launch.lowercased() == #"sp\builds\binaries\bioshock2launcher.exe"#,
+                   let game = singlePlayerBinary(in: dir) {
+                    t.singlePlayerLauncher = launch
+                    t.executable = game
+                }
                 found.append(t)
             }
             if steam.isEmpty, let r = storeReceipts.first(where: { $0.installDir.lowercased() == folder.lowercased() }) {
@@ -367,6 +380,17 @@ public enum Adoption {
         ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
             .filter { $0.lowercased().hasSuffix(".exe") && !$0.lowercased().hasPrefix("unitycrashhandler") && !isPrelauncher($0) }
             .sorted()
+    }
+
+    /// Only use the original 32-bit game installed next to the SP launcher.
+    /// The multiplayer directory contains identically named files.
+    private static func singlePlayerBinary(in dir: URL) -> String? {
+        guard let relative = locate("SP/Builds/Binaries/Bioshock2.exe", in: dir) else { return nil }
+        let file = dir.appendingPathComponent(relative.replacingOccurrences(of: "\\", with: "/"))
+        guard file.resolvingSymlinksInPath().path.hasPrefix(dir.resolvingSymlinksInPath().path + "/"),
+              (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+              SteamAPISwap.peMachine(file) == 0x14c else { return nil }
+        return relative
     }
 
     /// A pinned executable's path as it is on disk, each component matched
