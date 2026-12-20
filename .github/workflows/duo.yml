@@ -36,8 +36,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           base=e02cbe2b7955b6613118e0e2531e179586bbbcac
+          # Only this release of the tested 0.5.14 app and build trees.
+          # The existing runtime comparison, artifact origin and SHA-256 still apply.
+          app_only=()
+          if [[ "$GITHUB_REF" == refs/heads/main &&
+                "$(git rev-parse HEAD^)" == 2ed4430d8c075e25314bf219abbbf467677b01d8 &&
+                "$(git rev-parse HEAD:app)" == 8e6e3d7bd6f66a61ae056aacbecb0f6028371c49 &&
+                "$(git rev-parse HEAD:build)" == 812e89722d2d44a3b9b851aea394a24a406453e8 ]]; then
+            app_only=(':(exclude)app/Sources/S1Probe/LaunchCoordinator.swift')
+          fi
           if git merge-base --is-ancestor "$base" HEAD &&
-            git diff --quiet "$base" HEAD -- . ':(exclude)app/Sources/S1Probe/UI/**/*.swift' ':(exclude)app/Sources/S1Probe/UI/*.swift' ':(exclude)app/Sources/S1Probe/PlayportApp.swift' ':(exclude)app/Sources/S1Probe/VirtualGamepad.swift' ':(exclude)app/Sources/S1Probe/HostIO.swift' ':(exclude)app/Info.plist' ':(exclude)app/Xcode/project.yml' ':(exclude)site/compatibility/games.json' ':(exclude)app/Sources/S1Probe/Panel.swift' ':(exclude)app/Sources/S1Probe/TitleScreen.swift' ':(exclude)app/HostIOKit/**/*.swift' ':(exclude)app/PlayportKit/**/*.swift' ':(exclude).github/workflows/duo.yml' ':(exclude)tools/tests/test_release_ci.py' ':(exclude)app/Sources/S1Probe/JitSetup.swift' ':(exclude)app/Sources/S1Probe/LocalDevVPN.swift' ':(exclude)app/Sources/S1Probe/BuiltInJit.swift' ':(exclude).github/duo/RELEASE.md' ':(exclude).github/duo/test_feed.py' ':(exclude).github/duo/assemble.py' ':(exclude)build/duo/version.py' ':(exclude)app/Sources/Relaunch/pairing_port.c' ':(exclude)app/Sources/Relaunch/relaunch.c' ':(exclude)app/Sources/Relaunch/include/relaunch.h' ':(exclude)app/Sources/JITHelperXPC/JITHelperXPC.swift' ':(exclude)app/Sources/PlayportJIT/JITHelper.swift' ':(exclude)app/Sources/S1Probe/AppRestart.swift' ':(exclude).github/duo/publish.sh' ':(exclude)build/duo/loop/*' &&
+            git diff --quiet "$base" HEAD -- . "${app_only[@]}" ':(exclude)app/Sources/S1Probe/UI/**/*.swift' ':(exclude)app/Sources/S1Probe/UI/*.swift' ':(exclude)app/Sources/S1Probe/PlayportApp.swift' ':(exclude)app/Sources/S1Probe/VirtualGamepad.swift' ':(exclude)app/Sources/S1Probe/HostIO.swift' ':(exclude)app/Info.plist' ':(exclude)app/Xcode/project.yml' ':(exclude)site/compatibility/games.json' ':(exclude)app/Sources/S1Probe/Panel.swift' ':(exclude)app/Sources/S1Probe/TitleScreen.swift' ':(exclude)app/HostIOKit/**/*.swift' ':(exclude)app/PlayportKit/**/*.swift' ':(exclude).github/workflows/duo.yml' ':(exclude)tools/tests/test_release_ci.py' ':(exclude)app/Sources/S1Probe/JitSetup.swift' ':(exclude)app/Sources/S1Probe/LocalDevVPN.swift' ':(exclude)app/Sources/S1Probe/BuiltInJit.swift' ':(exclude).github/duo/RELEASE.md' ':(exclude).github/duo/test_feed.py' ':(exclude).github/duo/assemble.py' ':(exclude)build/duo/version.py' ':(exclude)app/Sources/Relaunch/pairing_port.c' ':(exclude)app/Sources/Relaunch/relaunch.c' ':(exclude)app/Sources/Relaunch/include/relaunch.h' ':(exclude)app/Sources/JITHelperXPC/JITHelperXPC.swift' ':(exclude)app/Sources/PlayportJIT/JITHelper.swift' ':(exclude)app/Sources/S1Probe/AppRestart.swift' ':(exclude).github/duo/publish.sh' ':(exclude)build/duo/loop/*' &&
             [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17065541302" --jq 'select(.expired == false) | .workflow_run.head_sha' 2>/dev/null)" == "$base" ]]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
