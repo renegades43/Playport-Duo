@@ -354,7 +354,7 @@ final class LibraryModel: ObservableObject {
         // Leave data on through store login, tickets and dependency downloads.
         let shortcut = MadeiraJIT.shared
         guard !shortcut.busy else { return false }
-        let deferJit = shortcut.automatic || shortcut.pending != nil
+        let deferJit = shortcut.launchPath != .ordinary
         if !deferJit {
             guard await JitSetup.shared.ensureReady() else { return false }
         }

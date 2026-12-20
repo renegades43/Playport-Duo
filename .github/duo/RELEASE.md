@@ -1,29 +1,30 @@
 Community build of [Playport](https://github.com/playportdev/playport) for both Duo displays with touch controls, controller switching and offline compatibility reports.
 
-### Test cellular JIT with Duo Loop on iOS 27
+### Play on cellular with Madeira JIT on iOS 27
 
-Playport now waits for cellular data to pause and checks that the phone’s pairing port answers through Duo Loop before preparing JIT. This is an experimental workaround. A successful readiness check still needs a game launch to confirm it works on your phone.
+With **Built-in** selected, pair once and launch a game on Wi-Fi to finish setup. Choose **Duo Loop** or **LocalDevVPN** in **Settings → Setup check**. Guided Play works without installing or editing a shortcut.
 
-1. Finish built-in JIT pairing on Wi-Fi and download a game. Select **Duo Loop** under **Settings → Setup check → VPN app**.
-2. Disconnect Wi-Fi, leave cellular data on and connect Duo Loop. Open **Set up Madeira JIT** or **Check Madeira JIT** in Setup check.
-3. Tap **Test with Control Center**. When prompted, turn off **Cellular Data** and close Control Center. Leave Duo Loop connected. This manual test skips Shortcuts and keeps your automatic setup unchanged.
-4. If the check passes, close the guide and immediately start your downloaded game. **Turn cellular data back on yourself** once the game opens, or if you cancel or hit an error.
+1. Leave cellular data on and tap **Play** on a downloaded game. Allow the VPN if prompted.
+2. If Playport asks, turn off **Cellular Data** in Control Center and close it. Keep the VPN connected. Playport continues the same launch.
+3. **Turn data back on yourself** when the game opens, or if you cancel or see an error. The guided option leaves the VPN connected.
 
-If the pairing port answers but the debugging connection resets, the guide reports **Reset (54)**. Wi-Fi or a hotspot may still be necessary.
+If an old shortcut didn’t finish, check your data and VPN first, then confirm the recovery prompt on Play or open **Madeira JIT • Restore network** in Setup check. Confirming manual recovery turns off the automatic shortcut and keeps your pairing.
+
+Playport now checks the phone through the local tunnel before asking for a data pause. It checks JIT separately. A successful check alone does not confirm a game launch. This workaround still needs testing on a phone. Cellular service may be interrupted during setup, and Wi-Fi or a hotspot may still be needed.
 
 ### Optional automatic setup with Madeira JIT
 
 This optional setting uses [Madeira’s shortcut](https://www.icloud.com/shortcuts/0cd955d14dd240e3aa3fed5fa9248a37) and its [documented start and restore actions](https://github.com/willfaust/Madeira/blob/fbad430410b4075192166172447c859714726de9/docs/JIT.md). It pauses cellular data during built-in JIT setup. Wi-Fi launches use the normal flow. A persistent reset can still require Wi-Fi. This needs testing on a phone.
 
-Open **Settings → Setup check → Set up Madeira JIT** with **Built-in** selected. If pairing is needed, do that on Wi-Fi first. The guide shows your VPN and can suggest the other app if only that one is installed.
+Open **Settings → Setup check → Madeira JIT • Cellular play → Set up automatic JIT** with **Built-in** selected. If pairing is needed, do that on Wi-Fi first. The guide shows your VPN and can suggest the other app if only that one is installed.
 
 1. **Add the shortcut.** Tap **Open in Shortcuts**, review the actions and tap **Add Shortcut**. Keep the name **Madeira JIT**. Return to Playport and tap **I added it**. Already installed? Skip the import.
 2. **Duo Loop only.** Tap **Open Madeira JIT**. Tap **×** on the old Connect action just above **Stop and output Current VPN**, then on the old Disconnect action inside **vpn-off**. These may say **Unknown Action**, **LocalDevVPN** or **Connect to If Result**. If you added replacement VPN actions in those spots, remove them too. Leave the spaces empty. Keep the cellular switches and **vpn-restore**. Return to Playport and tap **Both rows are gone**.
 3. **Test on cellular.** Disconnect Wi-Fi and leave data on. Tap **Test & enable** and allow the prompts. The test checks readiness and waits for data to come back. Check your VPN and start a downloaded game to verify activation.
 
-Playport opens Duo Loop before Shortcuts pauses cellular data and disconnects it afterward only if Playport started it. If another VPN is using the route, disconnect it before testing. Existing working setups can stay as they are. To move an older setup to direct control, open **Check Madeira JIT** and use **Back** to reach step 2. LocalDevVPN users should keep the original shortcut.
+Playport opens Duo Loop before Shortcuts pauses cellular data and disconnects it afterward only if Playport started it. If another VPN is using the route, disconnect it before testing. Existing working setups can stay as they are. To move an older setup to direct control, open **Review shortcut** and use **Back** to reach step 2. LocalDevVPN users should keep the original shortcut.
 
-Use **Back** to revisit a step without clearing progress. **Close** saves confirmed steps. If recovery was interrupted, reopen Playport and select **Restore network**. If Shortcuts is unavailable, restore cellular data and the VPN manually before confirming. [Backup shortcut file](https://github.com/willfaust/Madeira/raw/fbad430410b4075192166172447c859714726de9/app/Madeira/Madeira%20JIT.shortcut).
+Use **Back** to revisit a step without clearing progress. **Close** saves confirmed steps. If recovery was interrupted, reopen Playport and select **Madeira JIT • Restore network**. If Shortcuts is unavailable, restore cellular data and the VPN manually before confirming. [Backup shortcut file](https://github.com/willfaust/Madeira/raw/fbad430410b4075192166172447c859714726de9/app/Madeira/Madeira%20JIT.shortcut).
 
 ### Built-in JIT connection resets
 
@@ -57,7 +58,7 @@ Tap the game with three fingers or hold Home on a controller, then choose **Disp
 
 Existing per-game choices are preserved. Reset now selects Auto. Choose Fit at 100% to disable border detection, or use its Zoom adjustment for manual control. Fill crops the edges. Stretch lets you set width and height separately.
 
-Duo 0.5.12 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is twelve higher than the corresponding upstream release.
+Duo 0.5.13 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is thirteen higher than the corresponding upstream release.
 
 ### Feather
 

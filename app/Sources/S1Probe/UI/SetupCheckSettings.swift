@@ -153,9 +153,10 @@ struct SetupCheckSettings: View {
             PadRow(id: "set:setup:check", title: "Check JIT", hint: "Check") {
                 let flow = MadeiraJIT.shared
                 guard !flow.busy else { return }
-                if flow.pending != nil { flow.restore() }
-                else if flow.automatic { Task { _ = await flow.begin(test: true) } }
-                else { builtIn.check() }
+                if flow.launchPath != .ordinary {
+                    flow.resetGuide()
+                    flow.guidePresented = true
+                } else { builtIn.check() }
             }
         }
         if builtIn.pairingFile, !builtIn.busy, JitConnection.connectionFailed(builtIn.status), LocalDevVPN.tunnelUp {
@@ -190,6 +191,10 @@ struct SetupCheckSettings: View {
     }
 
     private var advice: String? {
+        if madeira.pending != nil { return "Open Madeira JIT above to finish restoring your connection." }
+        if madeira.launchPath == .guided && !builtIn.recentlyVerified {
+            return "Start a downloaded game. Playport will guide you through cellular JIT."
+        }
         if builtIn.detail?.hasPrefix("import failed") ?? false { return "That file is not a pairing file." }
         guard builtIn.pairingFile, !builtIn.busy else { return "Games need it to run fast" }
         switch builtIn.status {

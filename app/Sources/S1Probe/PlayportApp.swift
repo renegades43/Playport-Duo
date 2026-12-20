@@ -132,6 +132,7 @@ struct RootView: View {
                 PadLayoutEditorView().zIndex(3).transition(.identity)
             }
         }
+        .overlay { CellularLaunchPrompt() }
         .environment(\.usesGamepad, router.controller != nil)
         .onChange(of: launch.running) { _, running in
             pageGone = false

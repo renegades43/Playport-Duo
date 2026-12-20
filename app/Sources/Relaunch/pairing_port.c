@@ -61,11 +61,13 @@ static int pairing_accepts(int fd, const struct sockaddr_in *target) {
     if (connect(fd, (const struct sockaddr *)target, sizeof(*target)) < 0) {
         if (errno != EINPROGRESS) return 0;
         struct pollfd pending = { .fd = fd, .events = POLLOUT };
-        if (poll(&pending, 1, 650) != 1 || !(pending.revents & POLLOUT)) return 0;
+        if (poll(&pending, 1, ntohs(target->sin_port) == 62078 ? 400 : 650) != 1 || !(pending.revents & POLLOUT)) return 0;
         int error = 0;
         socklen_t length = sizeof(error);
         if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length) < 0 || error) return 0;
     }
+    // Madeira's lockdownd check is transport-only. It may close immediately.
+    if (ntohs(target->sin_port) == 62078) return 1;
     // A local proxy may accept and immediately close while it starts up.
     struct pollfd early = { .fd = fd, .events = POLLIN };
     int n = poll(&early, 1, 200);

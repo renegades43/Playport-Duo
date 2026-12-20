@@ -468,7 +468,7 @@ final class BuiltInJitStatus: ObservableObject {
     /// Once per launch, when a pairing file is present: mounts the DDI early, so
     /// a title's enable does not wait for the download.
     func checkOnce() {
-        guard !MadeiraJIT.shared.busy, JitProvider.method == .builtIn, !checkedThisLaunch, pairingFile, LocalDevVPN.tunnelUp, !JitSetup.shared.presented else { return }
+        guard MadeiraJIT.shared.canCheckInBackground, JitProvider.method == .builtIn, !checkedThisLaunch, pairingFile, LocalDevVPN.tunnelUp, !JitSetup.shared.presented else { return }
         checkedThisLaunch = true
         check()
     }

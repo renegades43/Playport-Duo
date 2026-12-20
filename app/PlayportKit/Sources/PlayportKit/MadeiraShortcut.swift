@@ -14,6 +14,26 @@ public enum MadeiraShortcut {
         return link.url
     }
 
+    public enum LaunchPath: Equatable, Sendable {
+        case ordinary, guided, shortcut, recovery
+
+        public static func choose(pending: Bool, eligible: Bool, enabled: Bool) -> Self {
+            if pending { return .recovery }
+            if !eligible { return .ordinary }
+            return enabled ? .shortcut : .guided
+        }
+    }
+
+    public static func mobilePath(satisfied: Bool, mobile: Bool, wifi: Bool, wired: Bool,
+                                  vpn: Bool, cellularAvailable: Bool) -> Bool {
+        satisfied && !wifi && !wired && (mobile || (vpn && cellularAvailable))
+    }
+
+    public static func dataRestored(plan: Restore?, onCellular: Bool) -> Bool {
+        // A mobile path alone cannot confirm a pending VPN change.
+        plan == .data && onCellular
+    }
+
     public enum Step: Int, Sendable {
         case install, editLoop, test
 
@@ -51,7 +71,7 @@ public enum MadeiraShortcut {
     public static func pairingPorts(local: UInt16, cached: UInt16) -> [UInt16] {
         var result: [UInt16] = []
         for port in [local, cached, JitConnection.defaultPort] where
-            port >= JitConnection.defaultPort && !result.contains(port) {
+            port >= JitConnection.defaultPort && port != 62078 && !result.contains(port) {
             result.append(port)
         }
         return result

@@ -3,6 +3,40 @@ import XCTest
 @testable import PlayportKit
 
 final class JitFailureReasonTests: XCTestCase {
+    func testPlayUsesGuidedCellularWithoutSetup() {
+        typealias Path = MadeiraShortcut.LaunchPath
+        XCTAssertEqual(Path.choose(pending: false, eligible: true, enabled: false), .guided)
+        XCTAssertEqual(Path.choose(pending: false, eligible: true, enabled: true), .shortcut)
+        for enabled in [true, false] {
+            XCTAssertEqual(Path.choose(pending: false, eligible: false, enabled: enabled), .ordinary)
+            XCTAssertEqual(Path.choose(pending: true, eligible: true, enabled: enabled), .recovery)
+        }
+    }
+
+    func testMaskedCellularExcludesWiFiAndEthernet() {
+        func masked(_ available: Bool, wifi: Bool = false, wired: Bool = false, vpn: Bool = true) -> Bool {
+            MadeiraShortcut.mobilePath(satisfied: true, mobile: false, wifi: wifi, wired: wired,
+                                        vpn: vpn, cellularAvailable: available)
+        }
+        XCTAssertTrue(masked(true))
+        XCTAssertFalse(masked(false))
+        XCTAssertFalse(masked(true, wifi: true))
+        XCTAssertFalse(masked(true, wired: true))
+        XCTAssertFalse(masked(true, vpn: false))
+    }
+
+    func testRecoveryCannotForgetAPendingVPNChange() {
+        XCTAssertTrue(MadeiraShortcut.dataRestored(plan: .data, onCellular: true))
+        XCTAssertFalse(MadeiraShortcut.dataRestored(plan: .data, onCellular: false))
+        for plan: MadeiraShortcut.Restore in [.stopLoop, .dataThenStopLoop, .previous, .disconnect] {
+            XCTAssertFalse(MadeiraShortcut.dataRestored(plan: plan, onCellular: true))
+        }
+    }
+
+    func testLoopbackPortIsNeverUsedForRemotePairing() {
+        XCTAssertEqual(MadeiraShortcut.pairingPorts(local: 62078, cached: 62078), [49152])
+    }
+
     func testControlCenterPauseNeedsStableCellularLossAndLiveLoop() {
         typealias State = MadeiraShortcut.PauseState
         var count = 0
