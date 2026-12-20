@@ -1,6 +1,17 @@
 Community build of [Playport](https://github.com/playportdev/playport) for both Duo displays with touch controls, controller switching and offline compatibility reports.
 
-### Guided Madeira JIT setup on iOS 27
+### Test cellular JIT with Duo Loop on iOS 27
+
+Playport now waits for cellular data to pause and checks that the phone’s pairing port answers through Duo Loop before preparing JIT. This is an experimental workaround. A successful readiness check still needs a game launch to confirm it works on your phone.
+
+1. Finish built-in JIT pairing on Wi-Fi and download a game. Select **Duo Loop** under **Settings → Setup check → VPN app**.
+2. Disconnect Wi-Fi, leave cellular data on and connect Duo Loop. Open **Set up Madeira JIT** or **Check Madeira JIT** in Setup check.
+3. Tap **Test with Control Center**. When prompted, turn off **Cellular Data** and close Control Center. Leave Duo Loop connected. This manual test skips Shortcuts and keeps your automatic setup unchanged.
+4. If the check passes, close the guide and immediately start your downloaded game. **Turn cellular data back on yourself** once the game opens, or if you cancel or hit an error.
+
+If the pairing port answers but the debugging connection resets, the guide reports **Reset (54)**. Wi-Fi or a hotspot may still be necessary.
+
+### Optional automatic setup with Madeira JIT
 
 This optional setting uses [Madeira’s shortcut](https://www.icloud.com/shortcuts/0cd955d14dd240e3aa3fed5fa9248a37) and its [documented start and restore actions](https://github.com/willfaust/Madeira/blob/fbad430410b4075192166172447c859714726de9/docs/JIT.md). It pauses cellular data during built-in JIT setup. Wi-Fi launches use the normal flow. A persistent reset can still require Wi-Fi. This needs testing on a phone.
 
@@ -46,7 +57,7 @@ Tap the game with three fingers or hold Home on a controller, then choose **Disp
 
 Existing per-game choices are preserved. Reset now selects Auto. Choose Fit at 100% to disable border detection, or use its Zoom adjustment for manual control. Fill crops the edges. Stretch lets you set width and height separately.
 
-Duo 0.5.11 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is eleven higher than the corresponding upstream release.
+Duo 0.5.12 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is twelve higher than the corresponding upstream release.
 
 ### Feather
 

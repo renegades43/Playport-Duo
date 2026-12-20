@@ -195,14 +195,14 @@ enum BuiltInJit {
     }
 
     /// StikJIT's device preparation: the readiness indicator.
-    static func prepare(pairingFile: Data? = nil, cancelled: OSAllocatedUnfairLock<Bool>? = nil,
+    static func prepare(pairingFile: Data? = nil, initialPort: UInt16? = nil, cancelled: OSAllocatedUnfairLock<Bool>? = nil,
                         log: @escaping @Sendable (String) -> Void,
                         done: @escaping @Sendable (_ status: String, _ reason: String?, _ txm: String, _ helperDidNotRun: Bool) -> Void) {
         queue.async {
             nonisolated(unsafe) var result: (String, String?, String) = ("not ready", nil, "unknown")
             nonisolated(unsafe) var neverRan = false
             let interrupted = { enablePending() || (cancelled?.withLock { $0 } ?? false) }
-            var port = pairingPort
+            var port = initialPort ?? pairingPort
             for attempt in 0...1 {
                 let endpoint = port
                 log("Checking local pairing service on port \(endpoint)")
@@ -468,13 +468,13 @@ final class BuiltInJitStatus: ObservableObject {
     /// Once per launch, when a pairing file is present: mounts the DDI early, so
     /// a title's enable does not wait for the download.
     func checkOnce() {
-        guard JitProvider.method == .builtIn, !checkedThisLaunch, pairingFile, LocalDevVPN.tunnelUp, !JitSetup.shared.presented else { return }
+        guard !MadeiraJIT.shared.busy, JitProvider.method == .builtIn, !checkedThisLaunch, pairingFile, LocalDevVPN.tunnelUp, !JitSetup.shared.presented else { return }
         checkedThisLaunch = true
         check()
     }
 
     /// Generated records can be prepared in memory before replacing the Keychain.
-    func check(pairingFile data: Data? = nil, cancelled: OSAllocatedUnfairLock<Bool>? = nil,
+    func check(pairingFile data: Data? = nil, initialPort: UInt16? = nil, cancelled: OSAllocatedUnfairLock<Bool>? = nil,
                then: (@MainActor (String) -> Void)? = nil) {
         guard !busy else { return }
         busy = true
@@ -482,7 +482,7 @@ final class BuiltInJitStatus: ObservableObject {
         status = "checking"
         detail = nil
         failureReason = nil
-        BuiltInJit.prepare(pairingFile: data, cancelled: cancelled, log: Self.log) { status, reason, txm, neverRan in
+        BuiltInJit.prepare(pairingFile: data, initialPort: initialPort, cancelled: cancelled, log: Self.log) { status, reason, txm, neverRan in
             Task { @MainActor in
                 let s = BuiltInJitStatus.shared
                 let wasCancelled = cancelled?.withLock { $0 } ?? false

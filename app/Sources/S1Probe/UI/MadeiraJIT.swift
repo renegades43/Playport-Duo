@@ -5,6 +5,7 @@ import Foundation
 import Network
 import os
 import PlayportKit
+import Relaunch
 import SwiftUI
 import UIKit
 
@@ -14,6 +15,12 @@ final class MadeiraJIT: ObservableObject {
     private static let pendingKey = "duo.madeira.restore"
     nonisolated static let controlKey = "duo.madeira.directLoop"
     private let monitor = NWPathMonitor()
+    private let cellMonitor = NWPathMonitor(requiredInterfaceType: .cellular)
+    private var cellObserved = false
+    private var cancelled = false
+    private var manualTimeout = false
+    @Published private(set) var manualTesting = false
+    @Published private(set) var manualResult = ""
     private let defaults = UserDefaults.standard
     private var request: MadeiraShortcut.Request?
     private var reply: CheckedContinuation<MadeiraShortcut.Reply, Never>?
@@ -44,7 +51,12 @@ final class MadeiraJIT: ObservableObject {
                 self.cellular = self.onCellular
             }
         }
-        monitor.start(queue: DispatchQueue(label: "playport.network.path"))
+        let queue = DispatchQueue(label: "playport.network.path")
+        cellMonitor.pathUpdateHandler = { [weak self] _ in
+            Task { @MainActor [weak self] in self?.cellObserved = true }
+        }
+        cellMonitor.start(queue: queue)
+        monitor.start(queue: queue)
     }
 
     private var onCellular: Bool {
@@ -111,21 +123,171 @@ final class MadeiraJIT: ObservableObject {
         }
     }
 
-    private func prepare() async -> Bool {
+    private typealias Pause = MadeiraShortcut.PauseState
+
+    private func samplePause(_ count: inout Int) -> Pause {
+        let path = monitor.currentPath
+        return Pause.sample(cellularUnavailable: cellObserved && cellMonitor.currentPath.status == .unsatisfied,
+            defaultUsesCellular: path.status == .satisfied && path.usesInterfaceType(.cellular),
+            wifiOrWired: path.status == .satisfied &&
+                (path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)),
+            loop: LocalDevVPN.usesLoop && LocalDevVPN.companionRoute,
+            active: UIApplication.shared.applicationState == .active, count: &count)
+    }
+
+    private var pausedNow: Bool {
+        // Recheck an already settled path without another half-second delay.
+        var previous = Pause.requiredSamples - 1
+        return samplePause(&previous) == .paused
+    }
+
+    // On the worker, try only the device's advertised, verified or default
+    // pairing port through the same companion interface. No LAN discovery.
+    private func respondingPort() async -> UInt16? {
+        guard let interface = LocalDevVPN.companionInterface else { return nil }
+        return await Task.detached(priority: .userInitiated) { () -> UInt16? in
+            let ports = MadeiraShortcut.pairingPorts(local: playport_local_pairing_port(),
+                                                      cached: BuiltInJit.pairingPort)
+            for port in ports {
+                guard LocalDevVPN.companionInterface == interface else { return nil }
+                if playport_loop_accepts(interface, port) != 0 { return port }
+            }
+            return nil
+        }.value
+    }
+
+    private func pauseFailure(_ state: Pause) -> String {
+        switch state {
+        case .waitingForData: return "Cellular data still appears active. Try Test with Control Center."
+        case .waitingForLoop: return "Duo Loop lost its route. Reconnect with data on, then try again."
+        case .otherNetwork: return "Wi-Fi or Ethernet connected during the test. Disconnect it and try again."
+        default: return "The connection changed. Close Control Center and try again."
+        }
+    }
+
+    private func loopCheck(manual: Bool) async -> String? {
+        message = manual ? "Turn off Cellular Data in Control Center, then close it. Leave Duo Loop connected."
+                         : "Waiting for cellular data to pause…"
+        var count = 0
+        var state = Pause.waitingForData
+        for _ in 0..<(manual ? 180 : 32) {
+            if cancelled || Task.isCancelled { return "Test cancelled." }
+            let previous = state
+            state = samplePause(&count)
+            if state == .paused || state == .otherNetwork { break }
+            if manual && previous != state && state == .waitingForLoop {
+                message = "Waiting for Duo Loop to reconnect…"
+            } else if manual && previous != state && state == .waitingForData {
+                message = "Turn off Cellular Data in Control Center, then close it. Leave Duo Loop connected."
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        if manual && state == .waitingForData {
+            return "Playport couldn’t confirm a cellular pause. Turn off Cellular Data, leave Wi-Fi off and close Control Center during the test."
+        }
+        guard state == .paused else { return pauseFailure(state) }
+        message = "Waiting for the phone’s pairing service through Duo Loop…"
+        var port: UInt16?
+        for attempt in 0..<3 {
+            if cancelled || Task.isCancelled { return "Test cancelled." }
+            guard pausedNow else { return pauseFailure(samplePause(&count)) }
+            port = await respondingPort()
+            if port != nil { break }
+            if attempt < 2 { try? await Task.sleep(for: .milliseconds(400)) }
+        }
+        if cancelled || Task.isCancelled { return "Test cancelled." }
+        guard pausedNow else { return pauseFailure(samplePause(&count)) }
+        guard let port else {
+            return "Duo Loop has a route, but the phone’s pairing service didn’t stay connected. Reconnect Duo Loop with data on."
+        }
+        message = "Checking game debugging…"
+        let outcome = await prepare(port: port)
+        if cancelled || Task.isCancelled { return "Test cancelled." }
+        guard pausedNow else { return pauseFailure(samplePause(&count)) }
+        guard let outcome else { return "The JIT check couldn’t start. Close any game and try again." }
+        switch outcome {
+        case "ready": return nil
+        case JitConnection.resetStatus:
+            return "Reset (54). The pairing port answered, but the debugging connection reset. Try Wi-Fi or a hotspot."
+        case "unreachable":
+            return "The pairing port answered, then the debugging service became unreachable. Reconnect Duo Loop."
+        default:
+            return "Game debugging wasn’t ready. Check Built-in JIT on Wi-Fi first, then try again."
+        }
+    }
+
+    func cancelManual() {
+        guard manualTesting else { return }
+        cancelled = true
+        checking?.withLock { $0 = true }
+        message = "Stopping the test…"
+    }
+
+    // The user controls both switches. Never run a shortcut, opt into automatic
+    // launches, stop a VPN or claim that cellular data was restored here.
+    func testWithControlCenter() async {
+        guard !busy, !preparing, pending == nil else { return }
+        manualResult = ""
+        // Only this deliberate test accepts a VPN-only default path when
+        // the dedicated cellular monitor confirms an available mobile path.
+        let path = monitor.currentPath
+        let masked = path.usesInterfaceType(.other) && !path.usesInterfaceType(.wifi) &&
+            !path.usesInterfaceType(.wiredEthernet) && cellObserved && cellMonitor.currentPath.status == .satisfied
+        guard #available(iOS 27, *), JitProvider.method == .builtIn, BuiltInJitStatus.shared.pairingFile,
+              (onCellular || masked), LocalDevVPN.usesLoop, !BuiltInJitStatus.shared.busy,
+              !TitleLaunch.shared.running, !JitSetup.shared.isActive else {
+            manualResult = "Finish pairing, close any game, disconnect Wi-Fi and leave cellular data on."
+            return
+        }
+        guard LocalDevVPN.companionRoute else {
+            manualResult = "Connect Duo Loop with data on first. Return here and tap Test with Control Center."
+            return
+        }
+        busy = true
+        manualTesting = true
+        manualTimeout = false
+        cancelled = false
+        BuiltInJitStatus.shared.invalidateReadiness()
+        let limit = Task {
+            do { try await Task.sleep(for: .seconds(90)) } catch { return }
+            manualTimeout = true
+            cancelManual()
+        }
+        defer {
+            limit.cancel()
+            manualTesting = false
+            busy = false
+            cancelled = false
+        }
+        if let problem = await loopCheck(manual: true) {
+            BuiltInJitStatus.shared.invalidateReadiness()
+            let note = manualTimeout ? "The JIT test timed out after 90 seconds." : problem
+            manualResult = note + " Turn Cellular Data back on in Control Center if it’s off."
+        } else {
+            manualResult = "JIT readiness passed. Leave data off, close this guide and start a downloaded game. Turn Cellular Data back on once the game opens or if you stop. Automatic setup hasn’t changed."
+        }
+        message = manualResult
+    }
+
+    private func prepare(port: UInt16? = nil) async -> String? {
         let status = BuiltInJitStatus.shared
         for _ in 0..<60 {
+            if cancelled || Task.isCancelled || (!manualTesting && expired) { return nil }
             if !status.busy && LocalDevVPN.tunnelUp { break }
             try? await Task.sleep(for: .milliseconds(250))
         }
-        guard !status.busy, LocalDevVPN.tunnelUp, !Task.isCancelled else { return false }
+        guard !status.busy, LocalDevVPN.tunnelUp, !Task.isCancelled else { return nil }
+        if port != nil && !pausedNow { return nil }
+        guard !cancelled, manualTesting || !expired else { return nil }
         status.invalidateReadiness()
         let stop = OSAllocatedUnfairLock(initialState: false)
         checking = stop
         defer { checking = nil }
-        let ready: Bool = await withCheckedContinuation { continuation in
-            status.check(cancelled: stop, then: { result in continuation.resume(returning: result == "ready") })
+        let result: String = await withCheckedContinuation { continuation in
+            status.check(initialPort: port, cancelled: stop, then: { continuation.resume(returning: $0) })
         }
-        return ready && status.recentlyVerified
+        if result == "ready" && !status.recentlyVerified { return nil }
+        return result
     }
 
     // No default VPN is opened for Wi-Fi or an external JIT provider by this path.
@@ -136,6 +298,7 @@ final class MadeiraJIT: ObservableObject {
             message = "Finish built-in pairing, turn on cellular data and disconnect Wi-Fi."
             return false
         }
+        manualResult = ""
         busy = true
         preparing = true
         defer {
@@ -201,27 +364,26 @@ final class MadeiraJIT: ObservableObject {
             await putBack(reason)
             return false
         }
-        if direct {
-            // Only the data switch is delegated to Shortcuts. Its output cannot
-            // change which VPN Playport stops, including on cancellation or retry.
-            for _ in 0..<20 {
-                if (!onCellular && LocalDevVPN.companionRoute) || Task.isCancelled { break }
-                try? await Task.sleep(for: .milliseconds(250))
-            }
-            guard !onCellular, !wifi, LocalDevVPN.companionRoute, !Task.isCancelled else {
-                await putBack("Check that Duo Loop is connected and Madeira JIT can turn cellular data off.")
-                return false
-            }
-        } else {
+        if !direct {
             pending = .plan(connectedByApp: openedHere, previous: previous, companion: companion)
         }
-        message = "Checking game debugging…"
         armWatchdog()
-        let ok = await prepare()
+        let problem: String?
+        if LocalDevVPN.usesLoop {
+            problem = await loopCheck(manual: false)
+        } else {
+            message = "Checking game debugging…"
+            let result = await prepare()
+            let ready = result == "ready"
+            let reset = result == JitConnection.resetStatus
+            problem = ready ? nil : (reset ? "Reset (54). Try Wi-Fi or another phone’s hotspot."
+                                           : "JIT didn’t start. Check the VPN connection and try again.")
+        }
         guard pending != nil, !restoring, !expired else { return false }
-        guard ok, !Task.isCancelled, await foreground(), !expired, !TitleLaunch.shared.running else {
-            let reset = BuiltInJitStatus.shared.status == JitConnection.resetStatus
-            await putBack(reset ? "Reset (54). Try Wi-Fi or another phone’s hotspot." : "JIT didn’t start. Check the VPN connection and try again.")
+        let ok = problem == nil
+        guard ok, !Task.isCancelled, await foreground(), !expired, !TitleLaunch.shared.running,
+              !LocalDevVPN.usesLoop || pausedNow else {
+            await putBack(problem ?? "The connection changed before game debugging was ready.")
             return false
         }
         if test {
@@ -259,6 +421,7 @@ final class MadeiraJIT: ObservableObject {
     func resetGuide() {
         guard !busy, pending == nil else { return }
         message = ""
+        manualResult = ""
     }
 
     func testAndEnable() async -> Bool {
@@ -423,7 +586,7 @@ private struct MadeiraGuide: View {
     }
 
     private var inGuide: Bool {
-        !flow.busy && flow.pending == nil && !passed && !suggestSwitch
+        !flow.busy && flow.pending == nil && !passed && !suggestSwitch && flow.manualResult.isEmpty
     }
 
     var body: some View {
@@ -445,7 +608,12 @@ private struct MadeiraGuide: View {
                     if flow.busy {
                         ProgressView().controlSize(.large)
                         heading(flow.message)
-                        Text("Allow any prompts in Shortcuts. Playport will check the connection when you return.")
+                        if flow.manualTesting {
+                            Text("Keep Wi-Fi off. This test won’t change your settings or start a game.")
+                            secondary("Cancel test") { flow.cancelManual() }
+                        } else {
+                            Text("Allow any prompts in Shortcuts. Playport will check the connection when you return.")
+                        }
                     } else if flow.pending != nil {
                         recovery
                     } else if passed {
@@ -453,9 +621,22 @@ private struct MadeiraGuide: View {
                         heading("Cellular setup complete")
                         Text("JIT passed and data is back on. Check your VPN, then try a downloaded game. Madeira will run automatically on cellular.")
                         primary("Done") { dismiss() }
+                    } else if !flow.manualResult.isEmpty {
+                        heading("Control Center test")
+                        Text(flow.manualResult)
+                        primary("Close guide") { dismiss() }
+                        secondary("Back to setup") { flow.resetGuide() }
                     } else if suggestSwitch {
                         suggestion
                     } else {
+                        if loop {
+                            secondary("Test with Control Center") {
+                                failed = false
+                                Task { await flow.testWithControlCenter() }
+                            }
+                            Text("No shortcut needed. Connect Duo Loop with Wi-Fi off and cellular data on. You’ll briefly pause data yourself.")
+                            Divider()
+                        }
                         progress
                         switch page {
                         case .install: install
@@ -637,6 +818,7 @@ private struct MadeiraGuide: View {
     }
 
     private func go(_ step: Step) {
+        flow.resetGuide()
         reviewing = step
         opened = nil
         linkError = ""

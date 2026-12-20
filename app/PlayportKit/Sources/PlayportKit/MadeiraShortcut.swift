@@ -30,6 +30,33 @@ public enum MadeiraShortcut {
         }
     }
 
+    // The default path can hide a cellular connection behind a VPN. Require a
+    // separate cellular observation, then three consecutive quiet samples.
+    public enum PauseState: Equatable, Sendable {
+        case waitingForData, otherNetwork, waitingForLoop, settling, paused
+        public static let requiredSamples = 3
+
+        public static func sample(cellularUnavailable: Bool, defaultUsesCellular: Bool,
+                                  wifiOrWired: Bool, loop: Bool, active: Bool,
+                                  count: inout Int) -> Self {
+            if wifiOrWired { count = 0; return .otherNetwork }
+            if !cellularUnavailable || defaultUsesCellular { count = 0; return .waitingForData }
+            if !loop { count = 0; return .waitingForLoop }
+            if !active { count = 0; return .settling }
+            count += 1
+            return count >= requiredSamples ? .paused : .settling
+        }
+    }
+
+    public static func pairingPorts(local: UInt16, cached: UInt16) -> [UInt16] {
+        var result: [UInt16] = []
+        for port in [local, cached, JitConnection.defaultPort] where
+            port >= JitConnection.defaultPort && !result.contains(port) {
+            result.append(port)
+        }
+        return result
+    }
+
     public enum TestState: Equatable, Sendable {
         case pairing, checking, disconnectWiFi, turnOnData, ready
 

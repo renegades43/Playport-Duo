@@ -151,44 +151,46 @@ enum LocalDevVPN {
 
     /// Whether the phone routes 10.7.0.1 through a tunnel interface now. A
     /// connected UDP socket sends nothing; its local address is the route's.
-    nonisolated static var tunnelUp: Bool { routeMatches(requireCompanion: false) }
-    nonisolated static var companionRoute: Bool { routeMatches(requireCompanion: true) }
+    nonisolated static var tunnelUp: Bool { routeInterface(requireCompanion: false) != nil }
+    nonisolated static var companionRoute: Bool { companionInterface != nil }
+    nonisolated static var companionInterface: String? { routeInterface(requireCompanion: true) }
 
     // Duo Loop normally routes 10.7.0.1 through 10.7.1.1. Other VPNs
     // sometimes route that destination too, so check the source subnet.
-    private nonisolated static func routeMatches(requireCompanion: Bool) -> Bool {
+    private nonisolated static func routeInterface(requireCompanion: Bool) -> String? {
         let fd = socket(AF_INET, SOCK_DGRAM, 0)
-        guard fd >= 0 else { return false }
+        guard fd >= 0 else { return nil }
         defer { close(fd) }
         var peer = sockaddr_in()
         peer.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         peer.sin_family = sa_family_t(AF_INET)
         peer.sin_port = in_port_t(49152).bigEndian
-        guard inet_pton(AF_INET, AppRestart.host, &peer.sin_addr) == 1 else { return false }
+        guard inet_pton(AF_INET, AppRestart.host, &peer.sin_addr) == 1 else { return nil }
         let connected = withUnsafePointer(to: &peer) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
             }
         }
-        guard connected == 0 else { return false }
+        guard connected == 0 else { return nil }
         var local = sockaddr_in()
         var length = socklen_t(MemoryLayout<sockaddr_in>.size)
         let named = withUnsafeMutablePointer(to: &local) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
         }
-        guard named == 0 else { return false }
-        if requireCompanion, (UInt32(bigEndian: local.sin_addr.s_addr) >> 16) != 0x0A07 { return false }
+        guard named == 0 else { return nil }
+        if requireCompanion, (UInt32(bigEndian: local.sin_addr.s_addr) >> 16) != 0x0A07 { return nil }
 
         var list: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&list) == 0, let first = list else { return false }
+        guard getifaddrs(&list) == 0, let first = list else { return nil }
         defer { freeifaddrs(list) }
         for ifa in sequence(first: first, next: { $0.pointee.ifa_next }) {
             guard let addr = ifa.pointee.ifa_addr, addr.pointee.sa_family == sa_family_t(AF_INET) else { continue }
             let a = addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr.s_addr }
             if a == local.sin_addr.s_addr {
-                return String(cString: ifa.pointee.ifa_name).hasPrefix("utun")
+                let name = String(cString: ifa.pointee.ifa_name)
+                return name.hasPrefix("utun") ? name : nil
             }
         }
-        return false
+        return nil
     }
 }

@@ -3,6 +3,36 @@ import XCTest
 @testable import PlayportKit
 
 final class JitFailureReasonTests: XCTestCase {
+    func testControlCenterPauseNeedsStableCellularLossAndLiveLoop() {
+        typealias State = MadeiraShortcut.PauseState
+        var count = 0
+        func sample(_ down: Bool = true, defaultCell: Bool = false, wifi: Bool = false,
+                    loop: Bool = true, active: Bool = true) -> State {
+            State.sample(cellularUnavailable: down, defaultUsesCellular: defaultCell, wifiOrWired: wifi,
+                         loop: loop, active: active, count: &count)
+        }
+        XCTAssertEqual(sample(false), .waitingForData)
+        XCTAssertEqual(sample(defaultCell: true), .waitingForData)
+        XCTAssertEqual(sample(wifi: true), .otherNetwork)
+        XCTAssertEqual(sample(loop: false), .waitingForLoop)
+        XCTAssertEqual(sample(), .settling)
+        XCTAssertEqual(sample(), .settling)
+        XCTAssertEqual(sample(active: false), .settling)
+        XCTAssertEqual(count, 0)
+        XCTAssertEqual(sample(), .settling)
+        XCTAssertEqual(sample(), .settling)
+        XCTAssertEqual(sample(), .paused)
+        XCTAssertEqual(sample(false), .waitingForData)
+        XCTAssertEqual(count, 0)
+    }
+
+    func testCellularPairingPortsPreferLocalAndRejectLowOrRepeatedValues() {
+        XCTAssertEqual(MadeiraShortcut.pairingPorts(local: 52000, cached: 51234), [52000, 51234, 49152])
+        XCTAssertEqual(MadeiraShortcut.pairingPorts(local: 0, cached: 49152), [49152])
+        XCTAssertEqual(MadeiraShortcut.pairingPorts(local: 52345, cached: 52345), [52345, 49152])
+        XCTAssertEqual(MadeiraShortcut.pairingPorts(local: 80, cached: 22), [49152])
+    }
+
     func testConnectionResetDuringJitPreparation() {
         let raw = #"Socket(Os { code: 54, kind: ConnectionReset, message: "Connection reset by peer" }) (idevice code 1)"#
         XCTAssertEqual(reason(raw), .connectionReset)

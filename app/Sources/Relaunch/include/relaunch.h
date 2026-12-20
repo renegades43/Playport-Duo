@@ -12,6 +12,7 @@
 typedef void (*playport_relaunch_log)(const char *line, void *ctx);
 
 uint16_t playport_local_pairing_port(void);
+int playport_loop_accepts(const char *interface_name, uint16_t port);
 
 /// The chain StikJIT's JIT session uses to reach the phone, then one request:
 /// the RP pairing file, RemotePairing's tunnel at the verified host and port with its RSD
