@@ -3,6 +3,48 @@ import XCTest
 @testable import PlayportKit
 
 final class JitFailureReasonTests: XCTestCase {
+    func testDataReappearingUnderControlCenterDoesNotLaunch() {
+        var gate = MadeiraShortcut.ResumeGate()
+        for _ in 0..<10 {
+            XCTAssertFalse(gate.ready(active: false, cellular: true, offlineChosen: false))
+        }
+        XCTAssertFalse(gate.ready(active: true, cellular: true, offlineChosen: false))
+        XCTAssertFalse(gate.ready(active: true, cellular: false, offlineChosen: false))
+        XCTAssertFalse(gate.ready(active: true, cellular: true, offlineChosen: false))
+        XCTAssertFalse(gate.ready(active: true, cellular: true, offlineChosen: false))
+        XCTAssertTrue(gate.ready(active: true, cellular: true, offlineChosen: false))
+    }
+
+    func testExplicitOfflineChoiceStillRequiresForeground() {
+        var gate = MadeiraShortcut.ResumeGate()
+        for _ in 0..<4 {
+            XCTAssertFalse(gate.ready(active: true, cellular: false, offlineChosen: false))
+            XCTAssertFalse(gate.ready(active: false, cellular: false, offlineChosen: true))
+        }
+        for i in 1...3 {
+            XCTAssertEqual(gate.ready(active: true, cellular: false, offlineChosen: true), i == 3)
+        }
+    }
+
+    func testAutomaticRestoreWaitsForBothShortcutAndVPN() {
+        var gate = MadeiraShortcut.ResumeGate()
+        for _ in 0..<5 {
+            XCTAssertFalse(gate.ready(active: true, cellular: true, offlineChosen: false, restoring: true))
+        }
+        for plan: MadeiraShortcut.Restore in [.data, .stopLoop, .previous, .disconnect, .dataThenStopLoop] {
+            for _ in 0..<5 {
+                XCTAssertFalse(gate.ready(active: true, cellular: true, offlineChosen: true, pending: plan))
+            }
+        }
+        for _ in 0..<2 {
+            XCTAssertFalse(gate.ready(active: true, cellular: true, offlineChosen: false))
+        }
+        XCTAssertFalse(gate.ready(active: false, cellular: true, offlineChosen: false))
+        for i in 1...3 {
+            XCTAssertEqual(gate.ready(active: true, cellular: true, offlineChosen: false), i == 3)
+        }
+    }
+
     func testPlayUsesGuidedCellularWithoutSetup() {
         typealias Path = MadeiraShortcut.LaunchPath
         XCTAssertEqual(Path.choose(pending: false, eligible: true, enabled: false), .guided)

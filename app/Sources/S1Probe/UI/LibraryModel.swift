@@ -62,6 +62,10 @@ final class LibraryModel: ObservableObject {
     /// What a Play does before the game starts, by title id, for its Play button (a Steam game's
     /// redistributables download).
     @Published private(set) var preparing: [String: String] = [:]
+    // Play can suspend before TitleLaunch.running becomes true. Steam has
+    // one broker, so another Play must not replace it during preparation.
+    private var reservingPlay = false
+
     /// The Play an accepted ban-risk notice went on with (PLA-514): what it returned, for a dev
     /// build's UIDriver to follow as it follows a play:.
     private(set) var noticePlay: Task<Bool, Never>?
@@ -289,6 +293,9 @@ final class LibraryModel: ObservableObject {
     @discardableResult
     func play(_ id: String, epicOffline: Bool = false, continuing: Bool = false,
               battleNetUpdate: BattleNetPlay.Update? = nil) async throws -> Bool {
+        guard !reservingPlay else { return false }
+        reservingPlay = true
+        defer { reservingPlay = false }
         // An existing install may still have the old launcher in the saved
         // catalogue. Wait for adoption, including a change in Game options.
         if id == "app-8850" {
@@ -420,12 +427,29 @@ final class LibraryModel: ObservableObject {
         // Steam refused the app's ownership ticket (AccessDenied): no licence grants it, and Playport's
         // Steam client says so (decision 0115). Unknown (no session) counts as owned, as before.
         var owned = true
+        let needsOwnership = t.appID == 8850 && settings.steamAPI == .client
         if let app = t.appID, settings.steamAPI == .emulated || settings.steamAPI == .client, let service {
             await ticketSweep?.value
             ticket = await service.encryptedAppTicket(appID: app)
-            let session = await service.prepareTicketSession(appID: app, playLog: SteamTicketHost.log)
+            var session = await service.prepareTicketSession(appID: app, playLog: SteamTicketHost.log)
+            // BioShock 2 checks the ownership ticket. Its optional encrypted
+            // app ticket can be absent even on a successful launch.
+            if needsOwnership, case .off = session, !Task.isCancelled {
+                preparing[id] = "Reconnecting to Steam…"
+                defer { preparing[id] = nil }
+                _ = await service.restoreIfPossible()
+                guard !Task.isCancelled else { return false }
+                session = await service.prepareTicketSession(appID: app, playLog: SteamTicketHost.log)
+            }
             tickets = session.broker
             if case .notOwned = session { owned = false }
+        }
+        if needsOwnership && tickets?.ownershipTicket == nil {
+            Self.log("BioShock 2 stopped before JIT: Steam ownership ticket unavailable")
+            TitleLaunch.shared.message = .init(title: "BioShock 2 needs Steam", text: owned
+                ? "Leave Cellular Data or Wi-Fi on, check Steam in Settings → Accounts, then tap Play again."
+                : "Steam declined ownership. Sign in with the account that owns BioShock 2.")
+            return false
         }
         let steamAPI = t.appID.map { app in
             LaunchCoordinator.SteamAPI(appID: app, root: Self.paths.games.appendingPathComponent(t.installDir, isDirectory: true),
@@ -435,7 +459,11 @@ final class LibraryModel: ObservableObject {
                                        dlcLeftOut: TitleInstaller(layout: Self.paths.layout, session: nil, log: SteamUILog.logger)
                                            .loadReceipt(app)?.dlcLeftOut ?? [])
         }
-        let endTickets = { if tickets != nil { Task { await service?.endPlay() } } }
+        // Finish cleanup before releasing the Play reservation. A delayed endPlay
+        // could otherwise invalidate the next attempt's broker.
+        let endTickets = { @MainActor () async -> Void in
+            if tickets?.isArmed == true { await service?.endPlay() }
+        }
         // An Epic game's sign-in (decision 0059), fetched now: the code lives five minutes.
         var epicArgs: [String] = []
         var epic: LaunchCoordinator.Epic?
@@ -457,7 +485,7 @@ final class LibraryModel: ObservableObject {
                 } catch {
                     Self.log("epic: \(t.name) could not be signed in: \(error)")
                     askEpicSignIn(t, error)
-                    endTickets()
+                    await endTickets()
                     return false
                 }
             }
@@ -517,7 +545,7 @@ final class LibraryModel: ObservableObject {
                 storePrerequisites += xbox.prerequisites
             case .failure(let failure):
                 XboxPlay.ask(t, failure)
-                endTickets()
+                await endTickets()
                 return false
             }
         }
@@ -546,20 +574,36 @@ final class LibraryModel: ObservableObject {
         // launcher it starts (decisions 0169, 0183; SocialClubLayout).
         let gameFolder = Self.paths.games.appendingPathComponent(t.installDir, isDirectory: true)
         let socialClub = await SocialClubLayout.check(folder: gameFolder, place: .game) { Self.log("play \(t.name): " + $0) }
+        guard !Task.isCancelled, !TitleLaunch.shared.running, !TitleLaunch.shared.spent,
+              catalog.title(id: id)?.executable == t.executable, !removing.contains(id), !verifying.contains(id),
+              SteamAccountModel.current?.installs.jobs[t.key] == nil else {
+            await endTickets()
+            galaxy?.stop()
+            atEnd?()
+            return false
+        }
         if deferJit {
             let ready = await shortcut.beforeLaunch()
             guard ready, !Task.isCancelled, catalog.title(id: id)?.executable == t.executable,
                   !verifying.contains(id), !removing.contains(id), SteamAccountModel.current?.installs.jobs[t.key] == nil else {
                 if ready { shortcut.launchFinished() }
-                endTickets()
+                await endTickets()
                 galaxy?.stop()
                 atEnd?()
                 return false
             }
         } else if shortcut.busy || shortcut.pending != nil {
-            endTickets()
+            await endTickets()
             galaxy?.stop()
             atEnd?()
+            return false
+        }
+        if needsOwnership && tickets?.ownershipTicket == nil {
+            if deferJit { shortcut.launchFinished() }
+            galaxy?.stop()
+            atEnd?()
+            TitleLaunch.shared.message = .init(title: "Steam session ended",
+                text: "Turn Cellular Data or Wi-Fi back on and tap Play again.")
             return false
         }
         guard TitleLaunch.shared.start(title: t.name, titleID: t.id, exe: plan.exe, args: plan.args + settings.arguments + epicArgs,
@@ -579,7 +623,7 @@ final class LibraryModel: ObservableObject {
                                        exhaustionGrace: exhaustionGrace,
                                        uncoverWithoutFrame: bnetLaunch?.uncoverWithoutFrame ?? LaunchProgress.uncoverWithoutFrame) else {
             if deferJit { shortcut.launchFinished() }
-            endTickets()
+            await endTickets()
             galaxy?.stop()
             atEnd?()
             return false

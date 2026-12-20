@@ -165,10 +165,8 @@ struct RootView: View {
         // callback still just brings the app back to the foreground.
         .onOpenURL { url in MadeiraJIT.shared.received(url) }
         .onAppear { MadeiraJIT.shared.active() }
-        .onReceive(launch.$step) { step in
-            // The JIT pool is acquired and checked before this transition.
-            if step == .startingRuntime { MadeiraJIT.shared.launchFinished() }
-        }
+        // The worker waits for network recovery on success. An early exit
+        // before that point still needs to release any pending shortcut.
         .onReceive(launch.$running) { running in
             if !running { MadeiraJIT.shared.launchFinished() }
         }

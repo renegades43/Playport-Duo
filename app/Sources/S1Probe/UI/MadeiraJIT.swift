@@ -44,7 +44,11 @@ final class MadeiraJIT: ObservableObject {
 
     @Published private(set) var playing = false
     @Published private(set) var needsConfirmation = false
-    @Published private(set) var remindData = false
+    // The launch worker consumes this once, before its first possible failure.
+    private nonisolated static let dataPause = OSAllocatedUnfairLock<MadeiraShortcut.DataPause?>(initialState: nil)
+    @Published private(set) var waitingForShortcut = false
+    @Published private(set) var restoringForGame = false
+    private var offlineChosen = false
     private var playCancelled = false
 
     var launchPath: MadeiraShortcut.LaunchPath {
@@ -55,7 +59,6 @@ final class MadeiraJIT: ObservableObject {
         cellObserved = true
         wifi = monitor.currentPath.usesInterfaceType(.wifi)
         cellular = onCellular
-        if cellular || cellMonitor.currentPath.status == .satisfied { remindData = false }
     }
 
     // Only a data-only obligation can be settled by seeing cellular service.
@@ -104,7 +107,6 @@ final class MadeiraJIT: ObservableObject {
                 guard let self else { return }
                 self.wifi = self.monitor.currentPath.usesInterfaceType(.wifi)
                 self.cellular = self.onCellular
-                if self.cellular { self.remindData = false }
             }
         }
         let queue = DispatchQueue(label: "playport.network.path")
@@ -181,6 +183,17 @@ final class MadeiraJIT: ObservableObject {
             }
         }
         _ = await foreground()
+        // Keep callback URLs, shortcut output and VPN names out of reports.
+        let stage = input == MadeiraShortcut.start ? "start" : "restore"
+        let status: String
+        switch outcome {
+        case .success: status = "completed"
+        case .failed: status = "reported an error"
+        case .cancelled: status = "cancelled"
+        case .timeout: status = "no callback"
+        case .unavailable: status = "unavailable"
+        }
+        LocalDevVPN.log("Madeira JIT shortcut \(stage) \(status)")
         return outcome
     }
 
@@ -344,7 +357,7 @@ final class MadeiraJIT: ObservableObject {
             message = manualResult
             return false
         } else {
-            manualResult = "JIT readiness passed. Leave data off, close this guide and start a downloaded game. Turn Cellular Data back on once the game opens or if you stop. Automatic setup hasn’t changed."
+            manualResult = "JIT readiness passed. Turn Cellular Data back on, close this guide and tap Play. Leave data on until Playport asks you to pause it."
         }
         message = manualResult
         return true
@@ -441,10 +454,12 @@ final class MadeiraJIT: ObservableObject {
             switch result {
             case .cancelled: reason = "Shortcut cancelled."
             case .timeout: reason = "No shortcut reply after 60 seconds."
+            case .unavailable:
+                reason = "Playport couldn’t start Shortcuts. Return to Playport and try again with Shortcuts available."
             default:
                 reason = direct
-                    ? "Check the name Madeira JIT and remove the two old VPN actions. Tap Check the shortcut for help."
-                    : "Check the name Madeira JIT and the VPN actions in Shortcuts."
+                    ? "Shortcuts reported an error. Check the name Madeira JIT and look for Unknown Action in the two locations shown under Check the shortcut."
+                    : "Shortcuts reported an error. Check the name Madeira JIT and the VPN actions in Shortcuts."
             }
             await putBack(reason)
             if !test && pending == nil {
@@ -563,7 +578,75 @@ final class MadeiraJIT: ObservableObject {
         busy = preparing
     }
 
+    func continueOffline() {
+        if restoringForGame { offlineChosen = true }
+    }
+
+    nonisolated static func takeDataPause() -> MadeiraShortcut.DataPause? {
+        dataPause.withLock { pause in
+            let requested = pause
+            pause = nil
+            return requested
+        }
+    }
+
+    // The shortcut takes up to 60 seconds, plus foreground and Duo Loop
+    // callbacks. Start the player's one-minute grace period after those.
+    private func resumeGame(after pause: MadeiraShortcut.DataPause) async -> Bool {
+        offlineChosen = false
+        waitingForShortcut = pause == .automatic
+        restoringForGame = true
+        defer {
+            restoringForGame = false
+            waitingForShortcut = false
+        }
+        if pause == .automatic {
+            if holding { await putBack("JIT ready. Checking cellular data…") }
+            // The safety timer may already have taken responsibility for it.
+            while restoring {
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return false }
+            }
+        }
+        let began = ContinuousClock.now
+        var gate = MadeiraShortcut.ResumeGate()
+        while !Task.isCancelled && ContinuousClock.now < began + .seconds(60) {
+            settleData()
+            let active = UIApplication.shared.applicationState == .active
+            let data = cellMonitor.currentPath.status == .satisfied
+            if gate.ready(active: active, cellular: data, offlineChosen: offlineChosen,
+                          restoring: restoring, pending: pending) {
+                LocalDevVPN.log(data ? "Game ready with cellular service" : "Player chose offline play")
+                return true
+            }
+            if waitingForShortcut && (pending != nil || ContinuousClock.now >= began + .seconds(4)) {
+                waitingForShortcut = false
+            }
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return false }
+        }
+        return false
+    }
+
+    // LaunchCoordinator.run blocks only its dedicated worker. Shortcuts,
+    // Control Center and path changes continue on the main actor.
+    nonisolated static func finishDataPause(_ pause: MadeiraShortcut.DataPause) -> Bool {
+        precondition(!Thread.isMainThread)
+        let done = DispatchSemaphore(value: 0)
+        let accepted = OSAllocatedUnfairLock(initialState: false)
+        let prompt = Task { @MainActor in
+            defer { done.signal() }
+            guard !Task.isCancelled else { return }
+            let ok = await MadeiraJIT.shared.resumeGame(after: pause)
+            accepted.withLock { $0 = ok }
+        }
+        if done.wait(timeout: .now() + .seconds(pause == .automatic ? 180 : 65)) == .timedOut {
+            prompt.cancel()
+            return false
+        }
+        return accepted.withLock { $0 }
+    }
+
     func launchFinished() {
+        Self.dataPause.withLock { $0 = nil }
         guard holding else { return }
         Task { await putBack("JIT handoff finished.") }
     }
@@ -645,8 +728,12 @@ final class MadeiraJIT: ObservableObject {
             ok = await begin(test: false)
         } else {
             ok = await testWithControlCenter()
-            if ok { remindData = !onCellular }
-            else { message = manualResult }
+            if !ok { message = manualResult }
+        }
+        if ok {
+            // Eligibility changes when data is off. Use what actually ran.
+            let kind: MadeiraShortcut.DataPause = holding ? .automatic : .guided
+            Self.dataPause.withLock { $0 = kind }
         }
         if !ok && !TitleLaunch.shared.running {
             TitleLaunch.shared.message = .init(title: "Madeira JIT", text: message)
@@ -680,7 +767,7 @@ struct CellularLaunchPrompt: View {
                         } else {
                             ProgressView().tint(.white)
                             if flow.manualTesting {
-                                Text("Your game will start automatically. Turn data back on once it opens, or if you cancel.")
+                                Text("Turn data back on at the JIT ready prompt, or if the launch stops.")
                             }
                         }
                         if flow.manualTesting || flow.needsConfirmation {
@@ -693,12 +780,32 @@ struct CellularLaunchPrompt: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }
-        } else if flow.remindData {
-            Text("Turn Cellular Data back on when the game opens.")
-                .font(.subheadline.bold()).foregroundStyle(.white)
-                .padding(12).background(.black.opacity(0.85), in: Capsule())
-                .frame(maxHeight: .infinity, alignment: .top)
-                .allowsHitTesting(false)
+        } else if flow.restoringForGame {
+            ZStack {
+                Color.black.opacity(0.90).ignoresSafeArea()
+                ScrollView {
+                    VStack(spacing: 14) {
+                        Text("JIT ready").font(.title2.bold())
+                        if flow.waitingForShortcut {
+                            ProgressView().tint(.white)
+                            Text("Restoring cellular data… Return to Playport when prompted.")
+                        } else if flow.pending != nil {
+                            Text("Check Cellular Data and your VPN. Confirm once you’ve restored both. Automatic setup will turn off.")
+                            Button("I restored my network") { flow.clearAfterManualRestore() }
+                                .buttonStyle(.borderedProminent)
+                        } else {
+                            Text("Turn Cellular Data back on in Control Center, then close it.")
+                                .font(.headline)
+                            Text("Your game will start when you return with data on.")
+                            Button("Continue offline") { flow.continueOffline() }
+                                .buttonStyle(.bordered)
+                        }
+                    }
+                    .multilineTextAlignment(.center).foregroundStyle(.white)
+                    .padding(24).frame(maxWidth: 480).frame(maxWidth: .infinity)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
         }
     }
 }
@@ -869,7 +976,7 @@ private struct MadeiraGuide: View {
             Label("Guided Play is on", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(PP.ok).font(.headline)
             Text("Tap Play on a downloaded game. Playport connects " + LocalDevVPN.name + " and checks the phone.")
-            Text("If asked, turn off Cellular Data in Control Center and close it. The game starts automatically. Turn data back on when the game opens or if you stop.")
+            Text("Start with data on. If asked, turn Cellular Data off and close Control Center. When JIT is ready, turn data back on and close Control Center again to start the game. Restore data if you cancel.")
         }
         primary("Done") { dismiss() }
         secondary("Test with Control Center") {
@@ -943,33 +1050,30 @@ private struct MadeiraGuide: View {
     }
 
     @ViewBuilder private var edit: some View {
-        heading("Remove two old actions")
-        Text("Playport handles Duo Loop now. Tap the **×** on these two rows in Shortcuts. Leave the spaces empty.")
-        removalCard("1", "Just above “Stop and output Current VPN”", "Connect to If Result")
-        removalCard("2", "Inside “If Text contains vpn-off”", "Disconnect")
-        Text("Either row may say **Unknown Action** or **LocalDevVPN**. Keep the cellular switches and **vpn-restore**.")
+        heading("Edit Madeira JIT in Shortcuts")
+        Text("Playport manages Duo Loop. In the Shortcuts app, tap the small **×** at the top right of each of these two cards. Leave their places empty.")
+        removalCard("1", "Directly above “Stop and output Current VPN”")
+        removalCard("2", "Inside “If Text contains vpn-off”, before its “End If”")
+        Text("Keep **both Cellular Data switches**, **Get Current VPN**, **Stop and output**, and the whole **vpn-restore** section, including **Connect to previous VPN**.")
+        DisclosureGroup("No Unknown Action cards?", isExpanded: $showHelp) {
+            Text("The first card may show LocalDevVPN or Connect to If Result. The second may say Disconnect. Remove only the VPN actions in those two places. If both are already gone, leave everything else alone.")
+                .padding(.top, 8)
+        }
         if opened == .editLoop {
-            primary("Both rows are gone") { configured() }
+            primary("I removed both cards") { configured() }
             secondary("Reopen the shortcut") { open(MadeiraShortcut.editor) }
         } else {
             primary("Open Madeira JIT") { open(MadeiraShortcut.editor) }
-            secondary("I already removed both") { configured() }
+            secondary("Both cards are already gone") { configured() }
         }
-        DisclosureGroup("Already started the old setup?", isExpanded: $showHelp) {
-            Text("Remove any Connect or Disconnect rows you added in those two spots, including ones that say If Result or Duo Loop. Keep Get Current VPN and Stop and output. You don’t need to search for Set VPN or select a variable.")
-                .padding(.top, 8)
-        }
+        Text("Playport can’t see your edits. Return here after checking both places.")
+            .font(.footnote)
     }
 
-    private func removalCard(_ number: String, _ location: String, _ action: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(number + ". " + location).font(.subheadline.weight(.medium))
-            HStack(spacing: 8) {
-                Text(action).font(.headline).foregroundStyle(PP.text)
-                Spacer()
-                Image(systemName: "xmark.circle.fill").foregroundStyle(PP.accent)
-                    .accessibilityLabel("Remove in Shortcuts")
-            }
+    private func removalCard(_ number: String, _ location: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(number + ". Unknown Action").font(.headline).foregroundStyle(PP.text)
+            Text(location).font(.subheadline)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(PP.raised, in: RoundedRectangle(cornerRadius: 15))
