@@ -13,7 +13,7 @@ permissions:
 concurrency:
   group: duo-stable
   # Supersede only the initial 0.5.14 run when applying its runtime pin.
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == '2ed4430d8c075e25314bf219abbbf467677b01d8' }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'c65cad23791c9768c475d60e343fd30d5e110c2f' }}
 jobs:
   check:
     if: github.repository == 'renegades43/Playport-Duo' && github.ref == 'refs/heads/main'
