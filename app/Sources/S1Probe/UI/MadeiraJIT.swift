@@ -183,6 +183,17 @@ final class MadeiraJIT: ObservableObject {
             }
         }
         _ = await foreground()
+        // Keep callback URLs, shortcut output and VPN names out of reports.
+        let stage = input == MadeiraShortcut.start ? "start" : "restore"
+        let status: String
+        switch outcome {
+        case .success: status = "completed"
+        case .failed: status = "reported an error"
+        case .cancelled: status = "cancelled"
+        case .timeout: status = "no callback"
+        case .unavailable: status = "unavailable"
+        }
+        LocalDevVPN.log("Madeira JIT shortcut \(stage) \(status)")
         return outcome
     }
 
