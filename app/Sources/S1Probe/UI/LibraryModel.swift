@@ -78,8 +78,23 @@ final class LibraryModel: ObservableObject {
     private var settling: [CheckedContinuation<Void, Never>] = []
     private let store = CatalogStore(url: LibraryModel.paths.catalog)
 
+    nonisolated static let witcherScreen = WitcherDisplay(
+        documents: WineHostRuntime.documents.appendingPathComponent("prefix/drive_c/users/playport/Documents"),
+        state: paths.layout.stateRoot)
+
+    nonisolated static func restoreWitcherScreen() {
+        guard witcherScreen.pending else { return }
+        do {
+            try witcherScreen.restore()
+            log("Witcher 3: restored saved viewport")
+        } catch {
+            log("Witcher 3: viewport recovery pending. Steam Cloud will wait for recovery.")
+        }
+    }
+
     private init() {
         _ = (Self.home, Self.paths, Self.cohort)
+        Self.restoreWitcherScreen()
         catalog = store.load()
         // A game's session that its process did not live to count (the restart after it, a
         // crash, the app ended from outside, iOS past the memory limit): added up to its last
@@ -605,6 +620,37 @@ final class LibraryModel: ObservableObject {
             TitleLaunch.shared.message = .init(title: "Steam session ended",
                 text: "Turn Cellular Data or Wi-Fi back on and tap Play again.")
             return false
+        }
+        // The game reads its own PC display settings. Use borderless desktop
+        // for this play so the chosen guest mode is also its render size.
+        if WitcherDisplay.applies(appID: t.appID, exe: plan.exe) {
+            let syncing = SteamAccountModel.current?.cloudSyncing.contains(292030) == true
+            do {
+                guard !syncing else { throw CocoaError(.fileWriteUnknown) }
+                if try Self.witcherScreen.begin() {
+                    let prior = atEnd
+                    atEnd = {
+                        LibraryModel.restoreWitcherScreen()
+                        prior?()
+                    }
+                    Self.log("Witcher 3: temporary borderless viewport, guest \(settings.guestScreen ?? "native"), frame limit \(settings.frameLimit)")
+                } else {
+                    Self.log("Witcher 3: using guest screen with default or matching settings")
+                }
+            } catch {
+                if !syncing { Self.restoreWitcherScreen() }
+                if syncing || Self.witcherScreen.pending {
+                    if deferJit { shortcut.launchFinished() }
+                    await endTickets()
+                    galaxy?.stop()
+                    atEnd?()
+                    TitleLaunch.shared.message = .init(title: "The Witcher 3",
+                        text: syncing ? "Let Steam Cloud finish syncing and tap Play again."
+                                      : "Couldn’t restore the original display settings. Restart Playport before playing.")
+                    return false
+                }
+                Self.log("Witcher 3: left unsupported display settings untouched. Using guest screen only.")
+            }
         }
         guard TitleLaunch.shared.start(title: t.name, titleID: t.id, exe: plan.exe, args: plan.args + settings.arguments + epicArgs,
                                        config: settings.config(over: plan.config),

@@ -1118,7 +1118,7 @@ private struct GameDetailPage: View {
                style: .plain, reset: limit.changed ? { settings.wrappedValue.frameLimit = nil } : nil) {
             PadModal.shared.picker(
                 title: "Frame rate limit", context: "\(context) · Graphics", note: LaunchSettingsText.nextStart,
-                options: [PadOption(id: "", label: "Default", detail: "\(LaunchSettingsText.frameLimit(inherited.frameLimit)), from Settings")]
+                options: [PadOption(id: "", label: "Default", detail: LaunchSettingsText.frameLimit(cs?.frameLimit ?? inherited.frameLimit) + from(cs?.frameLimit != nil))]
                     + LaunchSettingsText.frameLimits.map { PadOption(id: String($0), label: LaunchSettingsText.frameLimit($0)) }
                     + [PadOption(id: "0", label: "Off", detail: "As fast as the screen allows")],
                 selected: own.frameLimit.map(String.init) ?? "") { settings.wrappedValue.frameLimit = Int($0) }
