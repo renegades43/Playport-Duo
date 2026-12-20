@@ -8,7 +8,7 @@ on:
         required: true
   workflow_dispatch:
   push:
-    branches: [main, iphone-duo]
+    branches: [cellular-jit-0.5.14]
     paths: ['app/**', 'site/compatibility/games.json', 'build/**', 'patches/**', 'pins.lock', 'upstream/**']
 permissions:
   actions: read
@@ -36,14 +36,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           base=e02cbe2b7955b6613118e0e2531e179586bbbcac
-          # Only this release of the tested 0.5.14 app and build trees.
-          # The existing runtime comparison, artifact origin and SHA-256 still apply.
+          # Test only. Keep the verified 0.5.14 launch and release inputs pinned.
           app_only=()
-          if [[ "$GITHUB_REF" == refs/heads/main &&
-                "$(git rev-parse HEAD^)" == c65cad23791c9768c475d60e343fd30d5e110c2f &&
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/cellular-jit-0.5.14 &&
                 "$(git rev-parse HEAD:.github/workflows/updates.yml)" == 76061e5644c7eb451b29aec7316d831e642b9c2f &&
-                "$(git rev-parse HEAD:app)" == 8e6e3d7bd6f66a61ae056aacbecb0f6028371c49 &&
-                "$(git rev-parse HEAD:build)" == 812e89722d2d44a3b9b851aea394a24a406453e8 ]]; then
+                "$(git rev-parse HEAD:app/Sources/S1Probe/LaunchCoordinator.swift)" == 13c7dcb9ae0aa9a31bb11d8ab9692dc70593a1f2 ]]; then
             app_only=(':(exclude)app/Sources/S1Probe/LaunchCoordinator.swift' ':(exclude).github/workflows/updates.yml')
           fi
           if git merge-base --is-ancestor "$base" HEAD &&

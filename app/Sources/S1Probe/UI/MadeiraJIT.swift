@@ -126,6 +126,17 @@ final class MadeiraJIT: ObservableObject {
             cellularAvailable: cellObserved && cellMonitor.currentPath.status == .satisfied)
     }
 
+    func setupRoute(candidate: Bool = false, wasCellular: Bool = false) -> MadeiraShortcut.SetupRoute {
+        guard #available(iOS 27, *) else { return .ordinary }
+        let path = monitor.currentPath
+        let local = path.status == .satisfied &&
+            (path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet))
+        return .choose(builtIn: JitProvider.method == .builtIn,
+                       hasPairing: candidate || BuiltInJitStatus.shared.pairingFile,
+                       pending: pending != nil, cellular: onCellular,
+                       wasCellular: wasCellular, wifiOrWired: local)
+    }
+
     private var eligible: Bool {
         guard #available(iOS 27, *) else { return false }
         return JitProvider.method == .builtIn && BuiltInJitStatus.shared.pairingFile && onCellular
@@ -247,7 +258,7 @@ final class MadeiraJIT: ObservableObject {
         }
     }
 
-    private func loopCheck(manual: Bool) async -> String? {
+    private func loopCheck(manual: Bool, pairingFile: Data? = nil) async -> String? {
         let provider = LocalDevVPN.name
         message = manual ? "Turn off Cellular Data in Control Center, then close it. Leave the VPN connected."
                          : "Waiting for cellular data to pause…"
@@ -286,7 +297,7 @@ final class MadeiraJIT: ObservableObject {
         }
         guard !cancelled, !Task.isCancelled, pausedNow else { return "The connection changed or the check stopped." }
         message = "Checking game debugging…"
-        let outcome = await prepare(port: port)
+        let outcome = await prepare(port: port, pairingFile: pairingFile)
         if cancelled || Task.isCancelled { return "Test cancelled." }
         guard pausedNow else { return pauseFailure(samplePause(&count)) }
         guard let outcome else { return "The JIT check couldn’t start. Close any game and try again." }
@@ -312,10 +323,24 @@ final class MadeiraJIT: ObservableObject {
     // before the data pause and keep it connected through actual activation.
     @discardableResult
     func testWithControlCenter() async -> Bool {
+        guard !JitSetup.shared.isActive else { return false }
+        return await runGuidedCheck(pairingFile: nil)
+    }
+
+    // Only the root setup sheet can supply a candidate. Do not read a
+    // different pairing from the Keychain when verifying a replacement.
+    func testForSetup(pairingFile: Data?) async -> Bool {
+        guard JitSetup.shared.presented, JitSetup.shared.phase == .testingCellular,
+              !playing, !guidePresented else { return false }
+        return await runGuidedCheck(pairingFile: pairingFile)
+    }
+
+    private func runGuidedCheck(pairingFile: Data?) async -> Bool {
         guard !busy, !preparing, pending == nil else { return false }
         manualResult = ""
-        guard eligible, !TitleLaunch.shared.running, !JitSetup.shared.isActive else {
-            manualResult = "Finish built-in pairing on Wi-Fi. Then disconnect Wi-Fi and leave cellular data on."
+        guard setupRoute(candidate: pairingFile != nil) == .cellular,
+              !TitleLaunch.shared.running, !Task.isCancelled else {
+            manualResult = "Start with Cellular Data on and Wi-Fi off. If the phone needs pairing, finish setup on Wi-Fi first."
             return false
         }
         busy = true
@@ -336,6 +361,7 @@ final class MadeiraJIT: ObservableObject {
                 return false
             }
         }
+        guard !Task.isCancelled else { return false }
         manualTesting = true
         manualTimeout = false
         cancelled = false
@@ -350,7 +376,7 @@ final class MadeiraJIT: ObservableObject {
             manualTesting = false
             cancelled = false
         }
-        if let problem = await loopCheck(manual: true) {
+        if let problem = await loopCheck(manual: true, pairingFile: pairingFile) {
             BuiltInJitStatus.shared.invalidateReadiness()
             let note = manualTimeout ? "The JIT test timed out after 90 seconds." : problem
             manualResult = note + " Turn Cellular Data back on in Control Center if it’s off."
@@ -363,7 +389,7 @@ final class MadeiraJIT: ObservableObject {
         return true
     }
 
-    private func prepare(port: UInt16? = nil) async -> String? {
+    private func prepare(port: UInt16? = nil, pairingFile: Data? = nil) async -> String? {
         let status = BuiltInJitStatus.shared
         for _ in 0..<60 {
             if cancelled || Task.isCancelled || (!manualTesting && expired) { return nil }
@@ -378,7 +404,7 @@ final class MadeiraJIT: ObservableObject {
         checking = stop
         defer { checking = nil }
         let result: String = await withCheckedContinuation { continuation in
-            status.check(initialPort: port, cancelled: stop, then: { continuation.resume(returning: $0) })
+            status.check(pairingFile: pairingFile, initialPort: port, cancelled: stop, then: { continuation.resume(returning: $0) })
         }
         if result == "ready" && !status.recentlyVerified { return nil }
         return result

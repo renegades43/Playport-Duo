@@ -24,6 +24,19 @@ public enum MadeiraShortcut {
         }
     }
 
+    /// A setup check never runs the user's shortcut or starts a game. A VPN
+    /// restart can briefly hide the path, so remember the network before it.
+    public enum SetupRoute: Equatable, Sendable {
+        case ordinary, cellular, restore
+
+        public static func choose(builtIn: Bool, hasPairing: Bool, pending: Bool,
+                                  cellular: Bool, wasCellular: Bool, wifiOrWired: Bool) -> Self {
+            if pending { return .restore }
+            guard builtIn, hasPairing, !wifiOrWired else { return .ordinary }
+            return cellular || wasCellular ? .cellular : .ordinary
+        }
+    }
+
     public static func mobilePath(satisfied: Bool, mobile: Bool, wifi: Bool, wired: Bool,
                                   vpn: Bool, cellularAvailable: Bool) -> Bool {
         satisfied && !wifi && !wired && (mobile || (vpn && cellularAvailable))

@@ -145,28 +145,36 @@ struct SetupCheckSettings: View {
     #if PLAYPORT_RELEASE
     /// The built-in helper's rows. What it reports is worded for a
     /// player; its raw reason stays in the log.
+    private func checkSetup(wasCellular: Bool = false) {
+        guard !madeira.busy, !madeira.playing, !madeira.guidePresented,
+              !builtIn.busy, !setup.isActive else { return }
+        switch madeira.setupRoute(wasCellular: wasCellular) {
+        case .ordinary: builtIn.check()
+        case .cellular: setup.begin(wasCellular: true)
+        case .restore: madeira.guidePresented = true
+        }
+    }
+
     @ViewBuilder private var builtInRows: some View {
         SettingsInfoRow(id: "setup:jit", title: "JIT", subtitle: advice, value: statusText)
         pairingRow
         importRow
         if builtIn.pairingFile, !builtIn.busy {
             PadRow(id: "set:setup:check", title: "Check JIT", hint: "Check") {
-                let flow = MadeiraJIT.shared
-                guard !flow.busy else { return }
-                if flow.launchPath != .ordinary {
-                    flow.resetGuide()
-                    flow.guidePresented = true
-                } else { builtIn.check() }
+                checkSetup()
             }
         }
         if builtIn.pairingFile, !builtIn.busy, JitConnection.connectionFailed(builtIn.status), LocalDevVPN.tunnelUp {
             PadRow(id: "set:setup:restartVPN", title: "Restart " + LocalDevVPN.name,
-                   subtitle: "Turn the VPN off and back on, then check JIT again", subtitleLines: nil, hint: "Restart") {
+                   subtitle: "Reconnect the VPN, then check JIT. Leave Cellular Data on until prompted.", subtitleLines: nil, hint: "Restart") {
+                guard !madeira.busy, !madeira.playing, !setup.isActive else { return }
+                let route = madeira.setupRoute()
+                guard route != .restore else { checkSetup(); return }
                 vpnMessage = nil
                 LocalDevVPN.restart { outcome in
                     if outcome == .notInstalled { vpnMessage = "Couldn’t open the selected app. Check VPN app above." }
                     state.readTunnel()
-                    if outcome == .connected { builtIn.check() }
+                    if outcome == .connected { checkSetup(wasCellular: route == .cellular) }
                 }
             }
         }
@@ -192,8 +200,8 @@ struct SetupCheckSettings: View {
 
     private var advice: String? {
         if madeira.pending != nil { return "Open Madeira JIT above to finish restoring your connection." }
-        if madeira.launchPath == .guided && !builtIn.recentlyVerified {
-            return "Start a downloaded game. Playport will guide you through cellular JIT."
+        if madeira.setupRoute() == .cellular && !builtIn.recentlyVerified {
+            return "Tap Check JIT to test with Control Center, or tap Play on a downloaded game. Leave data on until prompted."
         }
         if builtIn.detail?.hasPrefix("import failed") ?? false { return "That file is not a pairing file." }
         guard builtIn.pairingFile, !builtIn.busy else { return "Games need it to run fast" }

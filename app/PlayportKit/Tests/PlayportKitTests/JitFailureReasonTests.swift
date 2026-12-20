@@ -3,6 +3,33 @@ import XCTest
 @testable import PlayportKit
 
 final class JitFailureReasonTests: XCTestCase {
+    private typealias Route = MadeiraShortcut.SetupRoute
+
+    func testSetupSurvivesVPNRestartMaskingCellular() {
+        XCTAssertEqual(Route.choose(builtIn: true, hasPairing: true, pending: false,
+                                    cellular: true, wasCellular: false, wifiOrWired: false), .cellular)
+        XCTAssertEqual(Route.choose(builtIn: true, hasPairing: true, pending: false,
+                                    cellular: false, wasCellular: true, wifiOrWired: false), .cellular)
+        XCTAssertEqual(Route.choose(builtIn: true, hasPairing: true, pending: false,
+                                    cellular: false, wasCellular: true, wifiOrWired: true), .ordinary)
+    }
+
+    func testSetupKeepsUnpairedExternalAndOfflineFlows() {
+        XCTAssertEqual(Route.choose(builtIn: true, hasPairing: false, pending: false,
+                                    cellular: true, wasCellular: false, wifiOrWired: false), .ordinary)
+        XCTAssertEqual(Route.choose(builtIn: false, hasPairing: true, pending: false,
+                                    cellular: true, wasCellular: true, wifiOrWired: false), .ordinary)
+        XCTAssertEqual(Route.choose(builtIn: true, hasPairing: true, pending: false,
+                                    cellular: false, wasCellular: false, wifiOrWired: false), .ordinary)
+    }
+
+    func testRestoreWinsOverCellularRetry() {
+        for local in [true, false] {
+            XCTAssertEqual(Route.choose(builtIn: true, hasPairing: true, pending: true,
+                                        cellular: true, wasCellular: true, wifiOrWired: local), .restore)
+        }
+    }
+
     func testDataReappearingUnderControlCenterDoesNotLaunch() {
         var gate = MadeiraShortcut.ResumeGate()
         for _ in 0..<10 {
