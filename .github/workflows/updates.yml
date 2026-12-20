@@ -1,118 +1,94 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: Duo releases and Feather
+name: Playport Duo Test source
 on:
-  schedule:
-    - cron: '17 11 * * *'
-  workflow_dispatch:
   push:
-    branches: [main]
-    paths: ['.github/workflows/updates.yml', '.github/duo/**']
+    branches: [feather-test]
+    paths: [source.json, .github/duo/cellular_source.py, .github/workflows/updates.yml]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: duo-stable
-  # Supersede only the initial 0.5.14 run when applying its runtime pin.
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'c65cad23791c9768c475d60e343fd30d5e110c2f' }}
+  group: feather-test
+  cancel-in-progress: false
 jobs:
-  check:
-    if: github.repository == 'renegades43/Playport-Duo' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    outputs:
-      revision: ${{ steps.plan.outputs.revision }}
-      version: ${{ steps.plan.outputs.version }}
-      official: ${{ steps.plan.outputs.official }}
-      upstream_version: ${{ steps.plan.outputs.upstream_version }}
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          fetch-depth: 0
-      - id: plan
-        name: Check the latest stable tag and prepare a clean merge
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          bash -n build/duo/sdk.sh
-          bash -n build/duo/runtime.sh
-          python3 .github/duo/test_feed.py
-          bash .github/duo/prepare.sh
-  validate:
-    needs: check
-    if: needs.check.outputs.revision != ''
+  prerelease:
+    if: github.repository == 'renegades43/Playport-Duo' && github.ref == 'refs/heads/feather-test'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ needs.check.outputs.revision }}
-          persist-credentials: false
-      - name: Verify candidate
-        run: |
-          sudo sysctl vm.mmap_rnd_bits=28
-          ./pp test --quick
-  build:
-    needs: [check, validate]
-    if: needs.check.outputs.revision != ''
-    uses: ./.github/workflows/duo.yml
-    with:
-      revision: ${{ needs.check.outputs.revision }}
-  assemble:
-    needs: [check, validate, build]
-    if: >-
-      !cancelled() && needs.check.result == 'success' && needs.validate.result == 'success' &&
-      needs.build.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: Playport-Duo-unsigned
-          path: built
-      - name: Check IPA, fetch corresponding sources and generate the Feather feed
-        env:
-          VERSION: ${{ needs.check.outputs.version }}
-          REVISION: ${{ needs.check.outputs.revision }}
-          UPSTREAM_VERSION: ${{ needs.check.outputs.upstream_version }}
-          OFFICIAL: ${{ needs.check.outputs.official }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download "v$UPSTREAM_VERSION" -R playportdev/playport -p "Playport-$UPSTREAM_VERSION-source.tar" -p SHA256SUMS
-          unset GH_TOKEN
-          python3 .github/duo/assemble.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: verified-duo-distribution
-          path: dist/
-          compression-level: 0
-          retention-days: 1
-          if-no-files-found: error
-          overwrite: true
-  publish:
-    needs: [check, assemble]
-    if: "!cancelled() && needs.assemble.result == 'success'"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
     permissions:
       contents: write
       actions: read
+    env:
+      TAG: duo-test-0.5.14-b2
+      REVISION: fec4a9666d618965eb3e0aa759aed3b9ffd10512
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: verified-duo-distribution
-          path: dist
-      - name: Verify draft assets and publish
+      - name: Verify the exact successful build and unsigned package
         env:
-          VERSION: ${{ needs.check.outputs.version }}
-          REVISION: ${{ needs.check.outputs.revision }}
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/duo/publish.sh
+        run: |
+          set -euo pipefail
+          root="repos/$GITHUB_REPOSITORY"
+          gh api "$root/actions/runs/50694897514" | jq -e --arg revision "$REVISION" '
+            .head_sha==$revision and .head_branch=="cellular-jit-0.5.14" and .conclusion=="success"'
+          gh api "$root/actions/artifacts/17393264693" | jq -e --arg revision "$REVISION" '
+            .workflow_run.head_sha==$revision and .workflow_run.id==50694897514 and .expired==false'
+          gh api "$root/actions/artifacts/17393264693/zip" > build.zip
+          unset GH_TOKEN
+          echo 'a5efed571e2a6905ba1cae0fe160b6ad8f7aaed53d04775679a3cb01d1d4c0f4  build.zip' | sha256sum -c -
+          unzip -q build.zip 'Playport-Duo-*' Playport-Duo.entitlements REVISION.txt -d built
+          python3 .github/duo/test_feed.py
+          python3 .github/duo/cellular_source.py
+          cmp source.json dist/source.json
+          (cd dist && sha256sum -c SHA256SUMS)
+      - name: Publish only the test prerelease and verify the public feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="repos/$GITHUB_REPOSITORY"
+          api="$root/releases"
+          test "$(gh api "$root/git/ref/heads/feather-test" --jq .object.sha)" = "$GITHUB_SHA"
+          stable=$(gh api "$api/latest" --jq .id)
+          test "$stable" = 490458741
+          gh api --paginate --slurp "$api?per_page=100" > prior.json
+          id=$(jq -r --arg tag "$TAG" '.[][] | select(.tag_name==$tag) | .id' prior.json)
+          if [[ -z "$id" ]]; then
+            id=$(gh api -X POST "$api" -f tag_name="$TAG" -f target_commitish="$REVISION" \
+              -F draft=true -F prerelease=true -f name="Playport Duo Test · Cellular JIT 0.5.14 build 2" \
+              -f body="$(cat notes.md)" --jq .id)
+          fi
+          [[ "$id" =~ ^[0-9]+$ ]]
+          gh api "$api/$id" > release.json
+          jq -e --arg tag "$TAG" --arg rev "$REVISION" '
+            .tag_name==$tag and .target_commitish==$rev and .prerelease and .author.login=="github-actions[bot]"' release.json
+          if jq -e .draft release.json; then
+            for file in dist/*; do
+              if ! jq -e --arg n "$(basename "$file")" '.assets[]|select(.name==$n)' release.json >/dev/null; then
+                gh release upload "$TAG" "$file"
+              fi
+            done
+          fi
+          gh api "$api/$id" > release.json
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          release=json.load(open("release.json"))
+          remote={a["name"]:a["digest"] for a in release["assets"] if a["state"]=="uploaded"}
+          local={f.name:"sha256:"+hashlib.file_digest(f.open("rb"),"sha256").hexdigest() for f in pathlib.Path("dist").iterdir()}
+          assert remote==local and len(remote)==len(release["assets"])
+          PY
+          if jq -e .draft release.json; then
+            gh api -X PATCH "$api/$id" -F draft=false -F prerelease=true -f make_latest=false --jq .html_url
+          fi
+          test "$(gh api "$api/latest" --jq .id)" = "$stable"
+          gh api "$api/$id" | jq -e '.prerelease and (.draft==false)'
+          unset GH_TOKEN
+          curl -fsSL --retry 5 --retry-all-errors "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/feather-test/source.json" -o live.json
+          cmp source.json live.json
+          url=$(jq -er '.apps[0].versions[0].downloadURL' live.json)
+          curl -fsSL --retry 5 --retry-all-errors "$url" -o downloaded.ipa
+          cmp built/Playport-Duo-unsigned.ipa downloaded.ipa
+          echo "Verified live Feather test source and public IPA"
+          sha256sum live.json downloaded.ipa

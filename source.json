@@ -1,0 +1,37 @@
+{
+  "name": "Playport Duo Test",
+  "identifier": "io.github.renegades43.playportduo.source.test",
+  "website": "https://github.com/renegades43/Playport-Duo/releases/tag/duo-test-0.5.14-b2",
+  "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/fec4a9666d618965eb3e0aa759aed3b9ffd10512/app/Icon/AppIcon.png",
+  "apps": [
+    {
+      "name": "Playport Duo Test",
+      "bundleIdentifier": "io.github.renegades43.playportduo",
+      "developerName": "Playport contributors & renegades43",
+      "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/fec4a9666d618965eb3e0aa759aed3b9ffd10512/app/Icon/AppIcon.png",
+      "subtitle": "PC games on iPhone and Duo",
+      "tintColor": "F5B544",
+      "localizedDescription": "Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. Cellular JIT test · 0.5.14 build 2. Check JIT and Restart Duo Loop offer a Control Center test on cellular. You can test the saved pairing before pairing again. Start with data on. Follow the prompts and restore data when the test finishes or if you cancel.",
+      "versions": [
+        {
+          "version": "0.5.14",
+          "date": "2026-12-20T23:38:57Z",
+          "size": 400095900,
+          "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.14-b2/Playport-Duo-0.5.14-Cellular-b2.ipa",
+          "buildVersion": "2",
+          "minOSVersion": "26.0",
+          "localizedDescription": "Cellular JIT test · 0.5.14 build 2. Check JIT and Restart Duo Loop offer a Control Center test on cellular. You can test the saved pairing before pairing again. Start with data on. Follow the prompts and restore data when the test finishes or if you cancel."
+        }
+      ],
+      "version": "0.5.14",
+      "versionDate": "2026-12-20T23:38:57Z",
+      "size": 400095900,
+      "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.14-b2/Playport-Duo-0.5.14-Cellular-b2.ipa",
+      "versionDescription": "Cellular JIT test · 0.5.14 build 2. Check JIT and Restart Duo Loop offer a Control Center test on cellular. You can test the saved pairing before pairing again. Start with data on. Follow the prompts and restore data when the test finishes or if you cancel.",
+      "screenshotURLs": [],
+      "appPermissions": {},
+      "buildVersion": "2"
+    }
+  ],
+  "news": []
+}
