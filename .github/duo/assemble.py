@@ -51,7 +51,7 @@ def listing(ipa, version, revision):
                 buildVersion=app["CFBundleVersion"], minOSVersion=app["MinimumOSVersion"],
                 localizedDescription=f"Playport Duo {version} · On cellular, tap Play on a downloaded game. Guided Play checks the VPN and asks you to briefly pause data if needed. Turn data back on at JIT ready before the game opens, or if you stop. See Settings → Setup check → Madeira JIT for automatic setup.")
     game = dict(name="Playport Duo", bundleIdentifier=BUNDLE, developerName="Playport contributors & renegades43",
-                iconURL=icon, subtitle="PC games on both Duo screens", tintColor="F5B544",
+                iconURL=icon, subtitle="PC games on iPhone and Duo", tintColor="F5B544",
                 localizedDescription="Community fork with touch and controller support, adaptive layouts and offline compatibility reports. Keep the JIT extension when signing.",
                 versions=[item], version=version, versionDate=date, size=item["size"], downloadURL=url,
                 versionDescription=item["localizedDescription"], screenshotURLs=[], appPermissions={})
