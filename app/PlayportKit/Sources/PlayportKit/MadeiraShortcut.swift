@@ -34,6 +34,25 @@ public enum MadeiraShortcut {
         plan == .data && onCellular
     }
 
+    public enum DataPause: Equatable, Sendable {
+        case guided, automatic
+    }
+
+    /// Never let a path update alone start a game under Control Center.
+    public struct ResumeGate: Sendable {
+        private var stable = 0
+        public init() {}
+        public mutating func ready(active: Bool, cellular: Bool, offlineChosen: Bool,
+                                   restoring: Bool = false, pending: Restore? = nil) -> Bool {
+            guard !restoring, pending == nil, active && (cellular || offlineChosen) else {
+                stable = 0
+                return false
+            }
+            stable += 1
+            return stable >= 3
+        }
+    }
+
     public enum Step: Int, Sendable {
         case install, editLoop, test
 

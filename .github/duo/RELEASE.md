@@ -6,7 +6,9 @@ With **Built-in** selected, pair once and launch a game on Wi-Fi to finish setup
 
 1. Leave cellular data on and tap **Play** on a downloaded game. Allow the VPN if prompted.
 2. If Playport asks, turn off **Cellular Data** in Control Center and close it. Keep the VPN connected. Playport continues the same launch.
-3. **Turn data back on yourself** when the game opens, or if you cancel or see an error. The guided option leaves the VPN connected.
+3. At **JIT ready**, turn data back on and close Control Center before the game opens. You can also select **Continue offline**. If you cancel or see an error, turn data back on yourself. The VPN stays connected.
+
+For the original Steam version of BioShock 2, tap Play once with data on. Playport checks the Steam ownership ticket before asking you to pause data and retries once if Steam is disconnected.
 
 If an old shortcut didn’t finish, check your data and VPN first, then confirm the recovery prompt on Play or open **Madeira JIT • Restore network** in Setup check. Confirming manual recovery turns off the automatic shortcut and keeps your pairing.
 
@@ -19,8 +21,10 @@ This optional setting uses [Madeira’s shortcut](https://www.icloud.com/shortcu
 Open **Settings → Setup check → Madeira JIT • Cellular play → Set up automatic JIT** with **Built-in** selected. If pairing is needed, do that on Wi-Fi first. The guide shows your VPN and can suggest the other app if only that one is installed.
 
 1. **Add the shortcut.** Tap **Open in Shortcuts**, review the actions and tap **Add Shortcut**. Keep the name **Madeira JIT**. Return to Playport and tap **I added it**. Already installed? Skip the import.
-2. **Duo Loop only.** Tap **Open Madeira JIT**. Tap **×** on the old Connect action just above **Stop and output Current VPN**, then on the old Disconnect action inside **vpn-off**. These may say **Unknown Action**, **LocalDevVPN** or **Connect to If Result**. If you added replacement VPN actions in those spots, remove them too. Leave the spaces empty. Keep the cellular switches and **vpn-restore**. Return to Playport and tap **Both rows are gone**.
+2. **Duo Loop only.** Open **Madeira JIT** in Shortcuts. Tap the small **×** on the **Unknown Action** immediately above **Stop and output Current VPN**, then on the one inside **If Text contains vpn-off**. These cards may instead show LocalDevVPN, Connect to If Result or Disconnect. Leave both places empty. Keep both cellular switches and the entire **vpn-restore** section, including **Connect to previous VPN**. Return to Playport and confirm both cards are gone.
 3. **Test on cellular.** Disconnect Wi-Fi and leave data on. Tap **Test & enable** and allow the prompts. The test checks readiness and waits for data to come back. Check your VPN and start a downloaded game to verify activation.
+
+After JIT starts, Playport waits for Shortcuts to finish and for cellular service to return before opening the game. If needed, follow the recovery prompt.
 
 Playport opens Duo Loop before Shortcuts pauses cellular data and disconnects it afterward only if Playport started it. If another VPN is using the route, disconnect it before testing. Existing working setups can stay as they are. To move an older setup to direct control, open **Review shortcut** and use **Back** to reach step 2. LocalDevVPN users should keep the original shortcut.
 

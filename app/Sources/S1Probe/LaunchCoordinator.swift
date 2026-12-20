@@ -352,6 +352,7 @@ enum LaunchCoordinator {
     /// thread, which keeps serving the surface, input and the JIT vehicle.
     static func run(_ r: Request, step: @escaping (Step) -> Void = { _ in }) -> Outcome {
         precondition(!Thread.isMainThread, "LaunchCoordinator.run blocks; call it off the main thread")
+        let dataPause = MadeiraJIT.takeDataPause()
         // However the launch ends, the Galaxy service ends with it (decision 0063), and the play's own
         // end runs (an Xbox copy's bridge and in-place swap, decision 0181).
         defer { r.galaxy?.stop(); r.atEnd?() }
@@ -529,6 +530,17 @@ enum LaunchCoordinator {
         guard started.ok else {
             let line = started.selfcheck.map { "launch=failed selfcheck=\($0)" } ?? "launch=failed runtime=\(started.detail)"
             return Outcome(kind: .failed, line: line)
+        }
+
+        // JIT has detached. Restore data before a guest window can lose focus.
+        // Wi-Fi and a successful check without pausing data skip this gate.
+        if let dataPause {
+            mark("waiting for cellular restore (\(dataPause))")
+            guard MadeiraJIT.finishDataPause(dataPause) else {
+                log("cellular restore timed out before the game opened")
+                return Outcome(kind: .failed, line: "launch=failed Turn Cellular Data back on and tap Play again.")
+            }
+            mark("cellular restore finished or offline chosen")
         }
 
         // After the session root started: its environment is the app's without the title's.
