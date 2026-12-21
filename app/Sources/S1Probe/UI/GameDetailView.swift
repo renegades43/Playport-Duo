@@ -1771,7 +1771,7 @@ private struct SecondaryButton: View {
 enum ProblemReport {
     static func files() -> [URL] {
         let fm = FileManager.default
-        var urls = [AppLog.url]
+        var urls = [AppLog.url, AppRestart.reportURL]
         #if PLAYPORT_RELEASE
         urls.append(AppLog.url.deletingLastPathComponent().appendingPathComponent(AppLog.previousName))
         #endif

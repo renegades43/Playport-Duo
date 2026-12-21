@@ -48,6 +48,7 @@ final class MadeiraJIT: ObservableObject {
     private nonisolated static let dataPause = OSAllocatedUnfairLock<MadeiraShortcut.DataPause?>(initialState: nil)
     @Published private(set) var waitingForShortcut = false
     @Published private(set) var restoringForGame = false
+    @Published private(set) var restartProgress: String?
     private var offlineChosen = false
     private var playCancelled = false
 
@@ -682,9 +683,89 @@ final class MadeiraJIT: ObservableObject {
         Task { await putBack("Recovery finished.") }
     }
 
+    // A completed game has already used this process's JIT pool. Only the
+    // network handoff is needed for a restart. Keep the existing VPN in place.
+    var canPauseForRestart: Bool {
+        automatic && pending == nil && !busy && !playing && !preparing && !holding &&
+            !restoring && !guidePresented && !JitSetup.shared.isActive && !TitleLaunch.shared.running &&
+            LocalDevVPN.companionRoute && UIApplication.shared.applicationState == .active
+    }
+
+    /// Only called by the Retry button. The caller owns restoration on every
+    /// failure, including a cancelled shortcut that may have paused data.
+    func pauseForRestart() async -> UInt16? {
+        guard canPauseForRestart else { return nil }
+        busy = true
+        preparing = true
+        restartProgress = "Pausing cellular data with Madeira…"
+        pending = .data
+        guard case .success = await run(MadeiraShortcut.start) else { return nil }
+        restartProgress = "Checking the local connection…"
+        var count = 0
+        var checks = 0
+        let deadline = ContinuousClock.now + .seconds(15)
+        while !Task.isCancelled && ContinuousClock.now < deadline {
+            switch samplePause(&count) {
+            case .otherNetwork: return nil
+            case .paused:
+                // Use the same local endpoints as Play. No second JIT attach.
+                checks += 1
+                if let port = await respondingPort(), pausedNow, !Task.isCancelled {
+                    restartProgress = "Restarting Playport…"
+                    return port
+                }
+                if checks == 3 { return nil }
+                try? await Task.sleep(for: .milliseconds(750))
+            default: break
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return nil
+    }
+
+    // On failure the old process restores data. On success restart.json
+    // carries the obligation even if iOS hadn't flushed UserDefaults yet.
+    func finishRestartPause() async -> Bool {
+        guard restartProgress != nil else { return true }
+        defer {
+            preparing = false
+            busy = false
+            restartProgress = nil
+        }
+        restartProgress = "Restoring cellular data…"
+        // A cancelled shortcut can return before the path update arrives.
+        try? await Task.sleep(for: .milliseconds(500))
+        await putBack("Restart finished.")
+        var gate = MadeiraShortcut.ResumeGate()
+        for _ in 0..<40 {
+            if gate.ready(active: UIApplication.shared.applicationState == .active,
+                          cellular: cellObserved && cellMonitor.currentPath.status == .satisfied,
+                          offlineChosen: false) {
+                if pending == .data { pending = nil }
+                return pending == nil
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        // A shortcut reply alone doesn't prove the phone is online.
+        if pending == nil { pending = .data }
+        return false
+    }
+
     func active() {
         guard coldStart, UIApplication.shared.applicationState == .active else { return }
         coldStart = false
+        if AppRestart.restoreCellular {
+            pending = MadeiraShortcut.RestartRetry.recovery(pending: pending, handedOff: true)
+            busy = true
+            preparing = true
+            restartProgress = "Restoring cellular data…"
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                let restored = await finishRestartPause()
+                AppRestart.shared.restartedOnCellular(restored: restored)
+            }
+            return
+        }
         // Let the monitors settle before reopening a potentially missing shortcut.
         Task {
             try? await Task.sleep(for: .seconds(1))
@@ -780,7 +861,17 @@ final class MadeiraJIT: ObservableObject {
 struct CellularLaunchPrompt: View {
     @ObservedObject private var flow = MadeiraJIT.shared
     var body: some View {
-        if flow.playing {
+        if let progress = flow.restartProgress {
+            ZStack {
+                Color.black.opacity(0.92).ignoresSafeArea()
+                VStack(spacing: 16) {
+                    ProgressView().tint(.white)
+                    Text(progress).font(.headline)
+                    Text("Return to Playport if prompted.").font(.subheadline)
+                }
+                .multilineTextAlignment(.center).foregroundStyle(.white).padding()
+            }
+        } else if flow.playing {
             ZStack {
                 Color.black.opacity(0.82).ignoresSafeArea()
                 ScrollView {

@@ -51,6 +51,21 @@ public enum MadeiraShortcut {
         case guided, automatic
     }
 
+    /// relaunch.c only sends launchapplication at step 5. A reply or a failure
+    /// at that step could already have launched the app. Never send it twice.
+    public enum RestartRetry {
+        public static func canOffer(step: Int32, continuing: Bool, retried: Bool,
+                                    path: LaunchPath, companion: Bool) -> Bool {
+            (step == 3 || step == 4) && !continuing && !retried && path == .shortcut && companion
+        }
+
+        /// The VPN was up before the retry. Only restore data, and never
+        /// overwrite a previous obligation to restore somebody's VPN.
+        public static func recovery(pending: Restore?, handedOff: Bool) -> Restore? {
+            pending ?? (handedOff ? .data : nil)
+        }
+    }
+
     /// Never let a path update alone start a game under Control Center.
     public struct ResumeGate: Sendable {
         private var stable = 0

@@ -5,6 +5,33 @@ import XCTest
 final class JitFailureReasonTests: XCTestCase {
     private typealias Route = MadeiraShortcut.SetupRoute
 
+    func testCellularRetryOnlyBeforeRelaunchWasSent() {
+        for step: Int32 in -1...6 {
+            for path: MadeiraShortcut.LaunchPath in [.ordinary, .guided, .shortcut, .recovery] {
+                for continuing in [false, true] {
+                    for retried in [false, true] {
+                        for companion in [false, true] {
+                            let offered = MadeiraShortcut.RestartRetry.canOffer(
+                                step: step, continuing: continuing, retried: retried,
+                                path: path, companion: companion)
+                            let safe = [3, 4].contains(step) && !continuing && !retried
+                            XCTAssertEqual(offered, safe && path == .shortcut && companion)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testRestartCanRecoverDataWithoutChangingVPNOwnership() {
+        typealias Retry = MadeiraShortcut.RestartRetry
+        XCTAssertNil(Retry.recovery(pending: nil, handedOff: false))
+        XCTAssertEqual(Retry.recovery(pending: nil, handedOff: true), .data)
+        for plan: MadeiraShortcut.Restore in [.data, .disconnect, .previous, .dataThenStopLoop, .stopLoop] {
+            XCTAssertEqual(Retry.recovery(pending: plan, handedOff: true), plan)
+        }
+    }
+
     func testSetupSurvivesVPNRestartMaskingCellular() {
         XCTAssertEqual(Route.choose(builtIn: true, hasPairing: true, pending: false,
                                     cellular: true, wasCellular: false, wifiOrWired: false), .cellular)

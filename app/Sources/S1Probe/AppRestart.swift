@@ -48,6 +48,16 @@ final class AppRestart: ObservableObject {
     private var waiting: Record?
     /// LocalDevVPN was opened once for this restart: the request goes next, tunnel or not.
     private var askedVPN = false
+    private var retryOffer: (message: LaunchMessage, record: Record)?
+    private var retryTimeout: Task<Void, Never>?
+
+    // The release log often fills up during play. Keep the latest restart
+    // outcome separately, with no pairing data, game names or callback text.
+    static let reportURL = WineHostRuntime.documents.appendingPathComponent("restart.log")
+    private func report(_ event: String) {
+        let line = "\(Self.nowMs) restart: \(event)\n"
+        try? Data(line.utf8).write(to: Self.reportURL, options: .atomic)
+    }
 
     #if !PLAYPORT_RELEASE
     /// Dev builds: the UI driver's continuation (Dev/DriverContinuation.swift),
@@ -69,11 +79,14 @@ final class AppRestart: ObservableObject {
         var notice: LaunchMessage?
         /// The Play the new process continues after its prerequisites (decision 0084); nil for none.
         var continuing: PlayContinuation?
+        var restoreCellular: Bool?
     }
 
     /// After a game, or after a title's prerequisites with the Play to continue: restart now,
     /// or once the app is in front again.
     func restart(notice: LaunchMessage?, continuing next: PlayContinuation? = nil) {
+        retryOffer = nil
+        try? FileManager.default.removeItem(at: Self.reportURL)
         let r = Record(requestedMs: Self.nowMs, pid: getpid(), notice: notice, continuing: next)
         if let why = Self.cannotRestart {
             Self.log("not asked: \(why)")
@@ -124,24 +137,40 @@ final class AppRestart: ObservableObject {
             }
             return
         }
+        issue(r, port: BuiltInJit.pairingPort)
+    }
+
+    private func issue(_ r: Record, port: UInt16) {
         do {
             try JSONEncoder().encode(r).write(to: Self.url, options: .atomic)
         } catch {
             Self.log("restart.json not written: \(error)")
+            if r.restoreCellular == true {
+                finishRetry(r, reason: "Couldn’t save the network restore request.")
+                return
+            }
         }
         #if !PLAYPORT_RELEASE
         willRestart?(r.continuing != nil)
         #endif
         Self.log("asking CoreDevice to restart pid \(getpid())" + (r.notice.map { ": \($0.title)" } ?? ""))
         Thread.detachNewThread {
-            let failure = Self.request(started: r.requestedMs)
-            DispatchQueue.main.async { MainActor.assumeIsolated { AppRestart.shared.failed(failure, r) } }
+            let result = Self.request(started: r.requestedMs, port: port)
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                AppRestart.shared.failed(result.failure, r, step: result.step)
+            } }
         }
     }
 
     /// The request returned: the service replied (this process should be gone
     /// by now) or it failed. Either way this process stays, and says so.
-    private func failed(_ failure: String?, _ r: Record) {
+    private func failed(_ failure: String?, _ r: Record, step: Int32 = -1) {
+        if r.restoreCellular == true {
+            guard retryTimeout != nil else { return }
+            Self.log("cellular retry returned at step \(step)")
+            finishRetry(r, reason: "The phone didn’t restart Playport (step \(step)).")
+            return
+        }
         try? FileManager.default.removeItem(at: Self.url)
         #if !PLAYPORT_RELEASE
         restartFailed?()
@@ -150,27 +179,84 @@ final class AppRestart: ObservableObject {
         continuing = nil
         let why = failure ?? "the phone replied, but did not restart Playport"
         Self.log("failed: \(why)")
+        let flow = MadeiraJIT.shared
+        let canRetry = MadeiraShortcut.RestartRetry.canOffer(
+            step: step, continuing: r.continuing != nil, retried: r.restoreCellular == true,
+            path: flow.launchPath, companion: LocalDevVPN.companionRoute) && flow.canPauseForRestart
+        report("step \(step), cellular \(flow.cellular), retry offered \(canRetry)")
+        let game = r.notice.map { "\n\n\($0.title): \($0.text)" } ?? ""
+        if canRetry {
+            let prompt = LaunchMessage(title: "Restart Playport on cellular?",
+                text: "Playport couldn’t reconnect after the game. Retry uses Madeira to briefly pause cellular data, restart Playport and turn data back on. You can also close and reopen Playport yourself." + game)
+            retryOffer = (prompt, r)
+            TitleLaunch.shared.message = prompt
+            return
+        }
         #if PLAYPORT_RELEASE
         let detail = "Check that the local VPN is connected. To play again, close Playport and reopen it from the Home Screen."
         #else
         let detail = "\(why). Check that the local VPN is connected. To play again, close Playport and reopen it from the Home Screen."
         #endif
-        let game = r.notice.map { "\n\n\($0.title): \($0.text)" } ?? ""
         TitleLaunch.shared.message = LaunchMessage(title: "Playport could not restart itself", text: detail + game)
     }
 
-    private nonisolated static func request(started: Int64) -> String? {
+    func offersRetry(_ message: LaunchMessage) -> Bool { retryOffer?.message == message }
+
+    func declineRetry() { retryOffer = nil }
+
+    func retryOnCellular(_ message: LaunchMessage) {
+        guard !restarting, let offer = retryOffer, offer.message == message else { return }
+        retryOffer = nil
+        restarting = true
+        Task {
+            let flow = MadeiraJIT.shared
+            guard let port = await flow.pauseForRestart() else {
+                finishRetry(offer.record, reason: "Couldn’t confirm a paused cellular connection and a working local VPN.")
+                return
+            }
+            // Refresh the record after user interaction and Shortcuts, both
+            // of which can take longer than the restart record's lifetime.
+            let r = Record(requestedMs: Self.nowMs, pid: getpid(), notice: offer.record.notice,
+                           continuing: nil, restoreCellular: true)
+            report("cellular retry requested")
+            retryTimeout = Task {
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                finishRetry(r, reason: "The restart timed out.")
+            }
+            issue(r, port: port)
+        }
+    }
+
+    private func finishRetry(_ r: Record, reason: String) {
+        retryTimeout?.cancel()
+        retryTimeout = nil
+        try? FileManager.default.removeItem(at: Self.url)
+        #if !PLAYPORT_RELEASE
+        restartFailed?()
+        #endif
+        Task {
+            let restored = await MadeiraJIT.shared.finishRestartPause()
+            report("cellular retry failed, data confirmed \(restored). \(reason)")
+            restarting = false
+            let recovery = restored ? "" : "Turn Cellular Data back on in Control Center. "
+            let game = r.notice.map { "\n\n\($0.title): \($0.text)" } ?? ""
+            TitleLaunch.shared.message = LaunchMessage(title: "Reopen Playport",
+                text: reason + " " + recovery + "Close Playport and reopen it from the Home Screen." + game)
+        }
+    }
+
+    private nonisolated static func request(started: Int64, port: UInt16) -> (step: Int32, failure: String?) {
         let pairing: Data
-        do { pairing = try BuiltInJit.pairingData() } catch { return "\(error)" }
-        guard let bundle = Bundle.main.bundleIdentifier else { return "no bundle identifier" }
+        do { pairing = try BuiltInJit.pairingData() } catch { return (-1, "\(error)") }
+        guard let bundle = Bundle.main.bundleIdentifier else { return (-1, "no bundle identifier") }
         let sink = Sink(start: started)
         let rc = pairing.withUnsafeBytes { raw in
-            playport_relaunch(raw.bindMemory(to: UInt8.self).baseAddress, raw.count, host, BuiltInJit.pairingPort, bundle, { line, ctx in
+            playport_relaunch(raw.bindMemory(to: UInt8.self).baseAddress, raw.count, host, port, bundle, { line, ctx in
                 guard let line, let ctx else { return }
                 Unmanaged<Sink>.fromOpaque(ctx).takeUnretainedValue().say(String(cString: line))
             }, Unmanaged.passUnretained(sink).toOpaque())
         }
-        return rc == 0 ? nil : (sink.last ?? "step \(rc) failed")
+        return (rc, rc == 0 ? nil : (sink.last ?? "step \(rc) failed"))
     }
 
     /// Each step of the request, with its time since the game's end.
@@ -186,6 +272,8 @@ final class AppRestart: ObservableObject {
 
     /// This process replaced one that played a game (noteLaunch): the opening animation skips its intro.
     nonisolated(unsafe) private(set) static var isRestart = false
+    nonisolated(unsafe) private(set) static var restoreCellular = false
+    nonisolated(unsafe) private static var deferredNotice: LaunchMessage?
     /// The Play this process continues, from its restart record (noteLaunch).
     nonisolated(unsafe) private static var continuingAtLaunch: PlayContinuation?
 
@@ -204,7 +292,26 @@ final class AppRestart: ObservableObject {
             + (r.continuing.map { "; continuing the Play of \($0.title) (\($0.titleID))" } ?? ""))
         isRestart = true
         continuingAtLaunch = r.continuing
+        if r.restoreCellular == true && r.continuing == nil {
+            restoreCellular = true
+            deferredNotice = r.notice
+            return nil
+        }
         return r.notice
+    }
+
+    func restartedOnCellular(restored: Bool) {
+        let notice = Self.deferredNotice
+        Self.deferredNotice = nil
+        Self.restoreCellular = false
+        report("cellular restart completed, data confirmed \(restored)")
+        if restored {
+            if let notice { TitleLaunch.shared.message = notice }
+        } else {
+            let game = notice.map { "\n\n\($0.title): \($0.text)" } ?? ""
+            TitleLaunch.shared.message = LaunchMessage(title: "Check Cellular Data",
+                text: "Playport restarted. Turn Cellular Data back on in Control Center if it’s off." + game)
+        }
     }
 
     /// The new process's UI appeared: the Play its restart continues (decision 0084), once its

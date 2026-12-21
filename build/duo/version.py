@@ -23,14 +23,14 @@ def stamp(app):
         if data[key] != upstream:
             raise ValueError("App and extension versions differ")
         data[key] = version
-        data["CFBundleVersion"] = "2"  # Cellular test build
+        data["CFBundleVersion"] = "3"  # Cellular test build
         path.write_bytes(plistlib.dumps(data, sort_keys=False))
     project = app / "Xcode/project.yml"
     before = f'MARKETING_VERSION: "{upstream}"'
     text = project.read_text()
     if text.count(before) != 1:
         raise ValueError("Unexpected Xcode version")
-    text = text.replace('CURRENT_PROJECT_VERSION: "1"', 'CURRENT_PROJECT_VERSION: "2"')
+    text = text.replace('CURRENT_PROJECT_VERSION: "1"', 'CURRENT_PROJECT_VERSION: "3"')
     project.write_text(text.replace(before, f'MARKETING_VERSION: "{version}"'))
     return version
 
