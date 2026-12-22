@@ -114,12 +114,12 @@ extension GameCompatibilityTests {
 
     func testWitcherGuestAndOverrides() {
         let game = WitcherDisplay.defaults.settings
-        let global = LaunchSettings(screen: "720", aspect: "phone", frameLimit: 60)
+        let global = LaunchSettings(screen: "900", aspect: "phone", frameLimit: 60)
         let choice = LaunchSettings.resolve(game: game, global: global)
-        XCTAssertEqual(choice.guestScreen, "16:9@540")
+        XCTAssertEqual(choice.guestScreen, "16:9@720")
         XCTAssertEqual(choice.frameLimit, 30)
-        let own = LaunchSettings(screen: "900", frameLimit: 45).over(game)
-        XCTAssertEqual(LaunchSettings.resolve(game: own, global: global).guestScreen, "16:9@900")
+        let own = LaunchSettings(screen: "540", frameLimit: 45).over(game)
+        XCTAssertEqual(LaunchSettings.resolve(game: own, global: global).guestScreen, "16:9@540")
         XCTAssertEqual(LaunchSettings.resolve(game: own, global: global).frameLimit, 45)
         XCTAssertTrue(WitcherDisplay.applies(appID: 292030, exe: #"C:\Games\The Witcher 3\bin\x64\Witcher3.exe"#))
         XCTAssertFalse(WitcherDisplay.applies(appID: 292030, exe: "bin/x64_dx12/witcher3.exe"))
