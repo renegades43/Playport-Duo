@@ -1,36 +1,36 @@
 {
   "name": "Playport Duo Test",
   "identifier": "io.github.renegades43.playportduo.source.test",
-  "website": "https://github.com/renegades43/Playport-Duo/releases/tag/duo-test-0.5.14-b3",
-  "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/2c77538c08bd553f5146b3f1dee67eba447cc186/app/Icon/AppIcon.png",
+  "website": "https://github.com/renegades43/Playport-Duo/releases/tag/duo-test-0.5.14-b4",
+  "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/4f7322a3e3f7cde44c16215e3ee87c7c66cf7c39/app/Icon/AppIcon.png",
   "apps": [
     {
       "name": "Playport Duo Test",
       "bundleIdentifier": "io.github.renegades43.playportduo",
       "developerName": "Playport contributors & renegades43",
-      "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/2c77538c08bd553f5146b3f1dee67eba447cc186/app/Icon/AppIcon.png",
+      "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/4f7322a3e3f7cde44c16215e3ee87c7c66cf7c39/app/Icon/AppIcon.png",
       "subtitle": "PC games on iPhone and Duo",
       "tintColor": "F5B544",
-      "localizedDescription": "Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. Cellular JIT test · 0.5.14 build 3. With Automatic JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Madeira briefly pauses data for one restart attempt, then tries to restore it. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem now includes the latest restart result even when the game log fills up.",
+      "localizedDescription": "Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. Cellular JIT test · 0.5.14 build 4. With Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. If the VPN dropped, Retry reconnects it first, then Madeira briefly pauses data for one restart attempt and tries to restore it. If a retry stops, Playport now says why. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart.",
       "versions": [
         {
           "version": "0.5.14",
-          "date": "2026-12-21T03:00:23Z",
-          "size": 400112671,
-          "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.14-b3/Playport-Duo-0.5.14-Cellular-b3.ipa",
-          "buildVersion": "3",
+          "date": "2026-12-22T06:10:34Z",
+          "size": 400118153,
+          "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.14-b4/Playport-Duo-0.5.14-Cellular-b4.ipa",
+          "buildVersion": "4",
           "minOSVersion": "26.0",
-          "localizedDescription": "Cellular JIT test · 0.5.14 build 3. With Automatic JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Madeira briefly pauses data for one restart attempt, then tries to restore it. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem now includes the latest restart result even when the game log fills up."
+          "localizedDescription": "Cellular JIT test · 0.5.14 build 4. With Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. If the VPN dropped, Retry reconnects it first, then Madeira briefly pauses data for one restart attempt and tries to restore it. If a retry stops, Playport now says why. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart."
         }
       ],
       "version": "0.5.14",
-      "versionDate": "2026-12-21T03:00:23Z",
-      "size": 400112671,
-      "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.14-b3/Playport-Duo-0.5.14-Cellular-b3.ipa",
-      "versionDescription": "Cellular JIT test · 0.5.14 build 3. With Automatic JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Madeira briefly pauses data for one restart attempt, then tries to restore it. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem now includes the latest restart result even when the game log fills up.",
+      "versionDate": "2026-12-22T06:10:34Z",
+      "size": 400118153,
+      "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.14-b4/Playport-Duo-0.5.14-Cellular-b4.ipa",
+      "versionDescription": "Cellular JIT test · 0.5.14 build 4. With Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. If the VPN dropped, Retry reconnects it first, then Madeira briefly pauses data for one restart attempt and tries to restore it. If a retry stops, Playport now says why. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart.",
       "screenshotURLs": [],
       "appPermissions": {},
-      "buildVersion": "3"
+      "buildVersion": "4"
     }
   ],
   "news": []

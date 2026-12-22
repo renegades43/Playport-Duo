@@ -7,29 +7,29 @@ import tarfile
 
 from assemble import BUNDLE, URL, digest, listing, require
 
-TAG = "duo-test-0.5.14-b3"
-REVISION = "2c77538c08bd553f5146b3f1dee67eba447cc186"
-IPA = "Playport-Duo-0.5.14-Cellular-b3.ipa"
+TAG = "duo-test-0.5.14-b4"
+REVISION = "4f7322a3e3f7cde44c16215e3ee87c7c66cf7c39"
+IPA = "Playport-Duo-0.5.14-Cellular-b4.ipa"
 SOURCE = "Playport-Duo-source.tar.gz"
-HASH = "60927ceef9ae9f3c49ea8e959fe49dd896039852a8196d47ee9f1584fd711132"
-SOURCE_HASH = "d25e98156dc352c8b769e801e86eade4da1503342760b118f2d32de3aac26fec"
+HASH = "a03bf57c5681284c4284577f1529382962300fca5af2472dd5e6699744f63fa1"
+SOURCE_HASH = "c8e6e4621afef0372e06a2eed47086a7b44d3f7f6483890ca6f4c8cf9ff313cc"
 FEED = "https://raw.githubusercontent.com/renegades43/Playport-Duo/feather-test/source.json"
-NOTES = ("Cellular JIT test · 0.5.14 build 3. With Automatic JIT on, choose Retry if Playport can’t "
-         "reconnect to the phone after a game. Madeira briefly pauses data for one restart attempt, "
-         "then tries to restore it. Choose Not now to keep data on and reopen Playport yourself. "
-         "If service doesn’t return, check Cellular Data in Control Center. Report a problem now "
-         "includes the latest restart result even when the game log fills up.")
+NOTES = ("Cellular JIT test · 0.5.14 build 4. With Automatic Madeira JIT on, choose Retry if Playport can’t "
+         "reconnect to the phone after a game. If the VPN dropped, Retry reconnects it first, then Madeira briefly "
+         "pauses data for one restart attempt and tries to restore it. If a retry stops, Playport now says why. "
+         "Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular "
+         "Data in Control Center. Report a problem includes the error codes of the latest restart.")
 
 def feed(ipa):
     require(digest(ipa) == HASH, "Wrong cellular IPA")
     source = listing(ipa, "0.5.14", REVISION)
     app = source["apps"][0]
     item = app["versions"][0]
-    require(item["buildVersion"] == "3" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
+    require(item["buildVersion"] == "4" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
     source.update(name="Playport Duo Test", identifier=BUNDLE + ".source.test",
                   website=f"{URL}/releases/tag/{TAG}")
     download = f"{URL}/releases/download/{TAG}/{IPA}"
-    item.update(downloadURL=download, date="2026-12-21T03:00:23Z", localizedDescription=NOTES)
+    item.update(downloadURL=download, date="2026-12-22T06:10:34Z", localizedDescription=NOTES)
     app.update(name="Playport Duo Test", versionDate=item["date"], downloadURL=download,
                buildVersion=item["buildVersion"], versionDescription=NOTES,
                localizedDescription="Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. " + NOTES)
