@@ -1,7 +1,9 @@
 # 0186: DXVK skips a draw whose pipeline is still compiling
 
-**Status:** accepted, 2026-11-13, by the owner (grilling session on cold shader compiles; spec [PLA-852](https://linear.app/playportdev/issue/PLA-852)). Not
-built yet. Evidence: [cold shader compiles](../evidence/2026-11-13-cold-shader-compiles.md).
+**Status:** accepted, 2026-11-13, by the owner (grilling session on cold shader compiles; spec [PLA-852](https://linear.app/playportdev/issue/PLA-852)).
+Built 2026-12-22 as dxvk patch 0010, with the differences under [As built](#as-built); its phone gate has not
+run. Evidence: [cold shader compiles](../evidence/2026-11-13-cold-shader-compiles.md),
+[host test](../evidence/2026-12-22-dxvk-draw-skip.md).
 Companion records: [0185](0185-kosmickrisp-builds-cheaper-msl-under-one-compile-budget.md) and
 [0187](0187-pipeline-records-and-shader-preparation.md). In the spirit of
 [0153](0153-rdr2s-settings-are-every-games-defaults.md): one default for every game.
@@ -66,3 +68,15 @@ Companion records: [0185](0185-kosmickrisp-builds-cheaper-msl-under-one-compile-
   - A temporal effect may carry the gap for a few frames.
   - A title where that is unacceptable gets the off key.
 - **More DXVK to own:** a patch carried on every DXVK rebase.
+
+## As built
+
+- **The 30 ms wait is per frame,** not per pipeline: dozens of new pipelines in one frame would
+  otherwise still freeze it.
+- **The history is kept per render target view,** so a mip level or array layer has its own.
+- **More draws wait:** those inside an occlusion query, with transform feedback, without
+  rasterization, or that write to storage resources.
+- **At most three worker compiles run at once,** a limit in DXVK, since 0185's shared budget is not
+  built and iOS ends `MTLCompilerService` above 150 MB.
+- **The option is `dxvk.skipCompilingDraws`,** default True. It does nothing where the driver has
+  fast-linking pipeline libraries.

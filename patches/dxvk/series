@@ -9,3 +9,4 @@
 0007-dxvk-reject-backwards-descriptor-sibling-clocks.patch
 0008-dxvk-PLAYPORT_DXVK_MEMORY-1-logs-dxvk-mem-live-memor.patch
 0009-dxvk-drain-pending-frees-before-a-heap-passes-its-bu.patch
+0010-dxvk-skip-a-draw-whose-pipeline-is-still-compiling.patch
