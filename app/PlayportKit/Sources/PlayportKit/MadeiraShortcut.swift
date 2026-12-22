@@ -54,6 +54,22 @@ public enum MadeiraShortcut {
     /// relaunch.c only sends launchapplication at step 5. A reply or a failure
     /// at that step could already have launched the app. Never send it twice.
     public enum RestartRetry {
+        public enum Pause: Equatable, Sendable {
+            case ready(UInt16)
+            case stopped(String)
+        }
+
+        // No shortcut output or network names belong in a restart report.
+        public static func shortcutIssue(_ reply: Reply) -> String? {
+            switch reply {
+            case .success: return nil
+            case .cancelled: return "You canceled the shortcut."
+            case .unavailable: return "Playport couldn’t open Shortcuts."
+            case .timeout: return "Shortcuts didn’t reply within 60 seconds."
+            case .failed: return "The Madeira JIT shortcut reported an error."
+            }
+        }
+
         public static func canOffer(step: Int32, continuing: Bool, retried: Bool,
                                     path: LaunchPath, companion: Bool) -> Bool {
             (step == 3 || step == 4) && !continuing && !retried && path == .shortcut && companion

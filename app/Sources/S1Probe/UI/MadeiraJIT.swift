@@ -685,7 +685,7 @@ final class MadeiraJIT: ObservableObject {
 
     // A completed game has already used this process's JIT pool. Only the
     // network handoff is needed for a restart. Keep the existing VPN in place.
-    var canPauseForRestart: Bool {
+    private var canPauseForRestart: Bool {
         automatic && pending == nil && !busy && !playing && !preparing && !holding &&
             !restoring && !guidePresented && !JitSetup.shared.isActive && !TitleLaunch.shared.running &&
             LocalDevVPN.companionRoute && UIApplication.shared.applicationState == .active
@@ -693,34 +693,42 @@ final class MadeiraJIT: ObservableObject {
 
     /// Only called by the Retry button. The caller owns restoration on every
     /// failure, including a cancelled shortcut that may have paused data.
-    func pauseForRestart() async -> UInt16? {
-        guard canPauseForRestart else { return nil }
+    func pauseForRestart() async -> MadeiraShortcut.RestartRetry.Pause {
+        guard canPauseForRestart else {
+            return .stopped("The network or JIT settings changed before the retry.")
+        }
         busy = true
         preparing = true
         restartProgress = "Pausing cellular data with Madeira…"
         pending = .data
-        guard case .success = await run(MadeiraShortcut.start) else { return nil }
+        let reply = await run(MadeiraShortcut.start)
+        if let issue = MadeiraShortcut.RestartRetry.shortcutIssue(reply) { return .stopped(issue) }
         restartProgress = "Checking the local connection…"
         var count = 0
         var checks = 0
+        var state = Pause.waitingForData
         let deadline = ContinuousClock.now + .seconds(15)
         while !Task.isCancelled && ContinuousClock.now < deadline {
-            switch samplePause(&count) {
-            case .otherNetwork: return nil
+            state = samplePause(&count)
+            switch state {
+            case .otherNetwork: return .stopped("Wi-Fi or Ethernet connected during the retry.")
             case .paused:
                 // Use the same local endpoints as Play. No second JIT attach.
                 checks += 1
-                if let port = await respondingPort(), pausedNow, !Task.isCancelled {
+                if let interface = LocalDevVPN.companionInterface, let port = await respondingPort(),
+                   interface == LocalDevVPN.companionInterface, pausedNow, !Task.isCancelled {
                     restartProgress = "Restarting Playport…"
-                    return port
+                    return .ready(port)
                 }
-                if checks == 3 { return nil }
+                if checks == 3 { return .stopped("The phone didn’t answer through the local VPN.") }
                 try? await Task.sleep(for: .milliseconds(750))
             default: break
             }
             try? await Task.sleep(for: .milliseconds(250))
         }
-        return nil
+        if state == .waitingForLoop { return .stopped("The local VPN disconnected.") }
+        if state == .waitingForData { return .stopped("Cellular data stayed on.") }
+        return .stopped("The network didn’t settle in time.")
     }
 
     // On failure the old process restores data. On success restart.json

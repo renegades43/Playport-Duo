@@ -32,6 +32,14 @@ final class JitFailureReasonTests: XCTestCase {
         }
     }
 
+    func testRestartStopsOnCancellationOrMissingShortcutReply() {
+        typealias Retry = MadeiraShortcut.RestartRetry
+        XCTAssertNil(Retry.shortcutIssue(.success("private output")))
+        let issues = [MadeiraShortcut.Reply.cancelled, .failed, .timeout, .unavailable]
+            .compactMap { Retry.shortcutIssue($0) }
+        XCTAssertEqual(Set(issues).count, 4)
+    }
+
     func testSetupSurvivesVPNRestartMaskingCellular() {
         XCTAssertEqual(Route.choose(builtIn: true, hasPairing: true, pending: false,
                                     cellular: true, wasCellular: false, wifiOrWired: false), .cellular)

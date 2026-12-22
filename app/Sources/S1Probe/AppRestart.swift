@@ -50,12 +50,14 @@ final class AppRestart: ObservableObject {
     private var askedVPN = false
     private var retryOffer: (message: LaunchMessage, record: Record)?
     private var retryTimeout: Task<Void, Never>?
+    private var initialStep: Int32?
 
     // The release log often fills up during play. Keep the latest restart
     // outcome separately, with no pairing data, game names or callback text.
     static let reportURL = WineHostRuntime.documents.appendingPathComponent("restart.log")
     private func report(_ event: String) {
-        let line = "\(Self.nowMs) restart: \(event)\n"
+        let first = initialStep.map { "initial step \($0), " } ?? ""
+        let line = "\(Self.nowMs) restart: \(first)\(event)\n"
         try? Data(line.utf8).write(to: Self.reportURL, options: .atomic)
     }
 
@@ -86,6 +88,7 @@ final class AppRestart: ObservableObject {
     /// or once the app is in front again.
     func restart(notice: LaunchMessage?, continuing next: PlayContinuation? = nil) {
         retryOffer = nil
+        initialStep = nil
         try? FileManager.default.removeItem(at: Self.reportURL)
         let r = Record(requestedMs: Self.nowMs, pid: getpid(), notice: notice, continuing: next)
         if let why = Self.cannotRestart {
@@ -168,7 +171,9 @@ final class AppRestart: ObservableObject {
         if r.restoreCellular == true {
             guard retryTimeout != nil else { return }
             Self.log("cellular retry returned at step \(step)")
-            finishRetry(r, reason: "The phone didn’t restart Playport (step \(step)).")
+            let reason = step == 3 ? "The local VPN still couldn’t reach the phone." :
+                "The phone didn’t complete the restart."
+            finishRetry(r, reason: reason, step: step)
             return
         }
         try? FileManager.default.removeItem(at: Self.url)
@@ -182,12 +187,13 @@ final class AppRestart: ObservableObject {
         let flow = MadeiraJIT.shared
         let canRetry = MadeiraShortcut.RestartRetry.canOffer(
             step: step, continuing: r.continuing != nil, retried: r.restoreCellular == true,
-            path: flow.launchPath, companion: LocalDevVPN.companionRoute) && flow.canPauseForRestart
-        report("step \(step), cellular \(flow.cellular), retry offered \(canRetry)")
+            path: flow.launchPath, companion: LocalDevVPN.companionRoute)
+        initialStep = step
+        report("cellular \(flow.cellular), retry offered \(canRetry)")
         let game = r.notice.map { "\n\n\($0.title): \($0.text)" } ?? ""
         if canRetry {
             let prompt = LaunchMessage(title: "Restart Playport on cellular?",
-                text: "Playport couldn’t reconnect after the game. Retry uses Madeira to briefly pause cellular data, restart Playport and turn data back on. You can also close and reopen Playport yourself." + game)
+                text: "Retry uses Madeira to briefly pause cellular data, restart Playport and turn data back on. Or choose Not now and reopen Playport yourself." + game)
             retryOffer = (prompt, r)
             TitleLaunch.shared.message = prompt
             return
@@ -202,7 +208,10 @@ final class AppRestart: ObservableObject {
 
     func offersRetry(_ message: LaunchMessage) -> Bool { retryOffer?.message == message }
 
-    func declineRetry() { retryOffer = nil }
+    func declineRetry() {
+        retryOffer = nil
+        report("cellular retry declined")
+    }
 
     func retryOnCellular(_ message: LaunchMessage) {
         guard !restarting, let offer = retryOffer, offer.message == message else { return }
@@ -210,8 +219,11 @@ final class AppRestart: ObservableObject {
         restarting = true
         Task {
             let flow = MadeiraJIT.shared
-            guard let port = await flow.pauseForRestart() else {
-                finishRetry(offer.record, reason: "Couldn’t confirm a paused cellular connection and a working local VPN.")
+            let port: UInt16
+            switch await flow.pauseForRestart() {
+            case .ready(let endpoint): port = endpoint
+            case .stopped(let reason):
+                finishRetry(offer.record, reason: reason)
                 return
             }
             // Refresh the record after user interaction and Shortcuts, both
@@ -227,7 +239,7 @@ final class AppRestart: ObservableObject {
         }
     }
 
-    private func finishRetry(_ r: Record, reason: String) {
+    private func finishRetry(_ r: Record, reason: String, step: Int32? = nil) {
         retryTimeout?.cancel()
         retryTimeout = nil
         try? FileManager.default.removeItem(at: Self.url)
@@ -235,10 +247,14 @@ final class AppRestart: ObservableObject {
         restartFailed?()
         #endif
         Task {
-            let restored = await MadeiraJIT.shared.finishRestartPause()
-            report("cellular retry failed, data confirmed \(restored). \(reason)")
+            let flow = MadeiraJIT.shared
+            let started = flow.restartProgress != nil
+            let restored = await flow.finishRestartPause()
+            let location = step.map { " at step \($0)" } ?? ""
+            report("retry stopped\(location), shortcut requested \(started), data confirmed \(started && restored). \(reason)")
             restarting = false
-            let recovery = restored ? "" : "Turn Cellular Data back on in Control Center. "
+            let recovery = !started ? "" : (restored ? "Cellular service is back. " :
+                "Check Cellular Data in Control Center and turn it on if needed. ")
             let game = r.notice.map { "\n\n\($0.title): \($0.text)" } ?? ""
             TitleLaunch.shared.message = LaunchMessage(title: "Reopen Playport",
                 text: reason + " " + recovery + "Close Playport and reopen it from the Home Screen." + game)
