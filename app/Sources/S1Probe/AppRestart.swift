@@ -50,13 +50,13 @@ final class AppRestart: ObservableObject {
     private var askedVPN = false
     private var retryOffer: (message: LaunchMessage, record: Record)?
     private var retryTimeout: Task<Void, Never>?
-    private var initialStep: Int32?
+    private var initialFailure: String?
 
     // The release log often fills up during play. Keep the latest restart
     // outcome separately, with no pairing data, game names or callback text.
     static let reportURL = WineHostRuntime.documents.appendingPathComponent("restart.log")
     private func report(_ event: String) {
-        let first = initialStep.map { "initial step \($0), " } ?? ""
+        let first = initialFailure.map { "initial \($0), " } ?? ""
         let line = "\(Self.nowMs) restart: \(first)\(event)\n"
         try? Data(line.utf8).write(to: Self.reportURL, options: .atomic)
     }
@@ -82,13 +82,15 @@ final class AppRestart: ObservableObject {
         /// The Play the new process continues after its prerequisites (decision 0084); nil for none.
         var continuing: PlayContinuation?
         var restoreCellular: Bool?
+        /// The step and codes that led to a retry, for the new process's restart.log.
+        var firstFailure: String?
     }
 
     /// After a game, or after a title's prerequisites with the Play to continue: restart now,
     /// or once the app is in front again.
     func restart(notice: LaunchMessage?, continuing next: PlayContinuation? = nil) {
         retryOffer = nil
-        initialStep = nil
+        initialFailure = nil
         try? FileManager.default.removeItem(at: Self.reportURL)
         let r = Record(requestedMs: Self.nowMs, pid: getpid(), notice: notice, continuing: next)
         if let why = Self.cannotRestart {
@@ -173,7 +175,7 @@ final class AppRestart: ObservableObject {
             Self.log("cellular retry returned at step \(step)")
             let reason = step == 3 ? "The local VPN still couldn’t reach the phone." :
                 "The phone didn’t complete the restart."
-            finishRetry(r, reason: reason, step: step)
+            finishRetry(r, reason: reason, failure: MadeiraShortcut.RestartRetry.failure(step: step, line: failure))
             return
         }
         try? FileManager.default.removeItem(at: Self.url)
@@ -187,13 +189,14 @@ final class AppRestart: ObservableObject {
         let flow = MadeiraJIT.shared
         let canRetry = MadeiraShortcut.RestartRetry.canOffer(
             step: step, continuing: r.continuing != nil, retried: r.restoreCellular == true,
-            path: flow.launchPath, companion: LocalDevVPN.companionRoute)
-        initialStep = step
+            path: flow.launchPath, vpn: flow.restartVPN)
+        initialFailure = MadeiraShortcut.RestartRetry.failure(step: step, line: failure)
         report("cellular \(flow.cellular), retry offered \(canRetry)")
         let game = r.notice.map { "\n\n\($0.title): \($0.text)" } ?? ""
         if canRetry {
+            let reconnect = flow.restartVPN == .connect ? "The local VPN is off, so Retry reconnects it first. " : ""
             let prompt = LaunchMessage(title: "Restart Playport on cellular?",
-                text: "Retry uses Madeira to briefly pause cellular data, restart Playport and turn data back on. Or choose Not now and reopen Playport yourself." + game)
+                text: reconnect + "Retry uses Madeira to briefly pause cellular data, restart Playport and turn data back on. Or choose Not now and reopen Playport yourself." + game)
             retryOffer = (prompt, r)
             TitleLaunch.shared.message = prompt
             return
@@ -229,7 +232,7 @@ final class AppRestart: ObservableObject {
             // Refresh the record after user interaction and Shortcuts, both
             // of which can take longer than the restart record's lifetime.
             let r = Record(requestedMs: Self.nowMs, pid: getpid(), notice: offer.record.notice,
-                           continuing: nil, restoreCellular: true)
+                           continuing: nil, restoreCellular: true, firstFailure: initialFailure)
             report("cellular retry requested")
             retryTimeout = Task {
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
@@ -239,7 +242,7 @@ final class AppRestart: ObservableObject {
         }
     }
 
-    private func finishRetry(_ r: Record, reason: String, step: Int32? = nil) {
+    private func finishRetry(_ r: Record, reason: String, failure: String? = nil) {
         retryTimeout?.cancel()
         retryTimeout = nil
         try? FileManager.default.removeItem(at: Self.url)
@@ -250,7 +253,7 @@ final class AppRestart: ObservableObject {
             let flow = MadeiraJIT.shared
             let started = flow.restartProgress != nil
             let restored = await flow.finishRestartPause()
-            let location = step.map { " at step \($0)" } ?? ""
+            let location = failure.map { " at \($0)" } ?? ""
             report("retry stopped\(location), shortcut requested \(started), data confirmed \(started && restored). \(reason)")
             restarting = false
             let recovery = !started ? "" : (restored ? "Cellular service is back. " :
@@ -290,6 +293,7 @@ final class AppRestart: ObservableObject {
     nonisolated(unsafe) private(set) static var isRestart = false
     nonisolated(unsafe) private(set) static var restoreCellular = false
     nonisolated(unsafe) private static var deferredNotice: LaunchMessage?
+    nonisolated(unsafe) private static var firstFailure: String?
     /// The Play this process continues, from its restart record (noteLaunch).
     nonisolated(unsafe) private static var continuingAtLaunch: PlayContinuation?
 
@@ -311,6 +315,7 @@ final class AppRestart: ObservableObject {
         if r.restoreCellular == true && r.continuing == nil {
             restoreCellular = true
             deferredNotice = r.notice
+            firstFailure = r.firstFailure
             return nil
         }
         return r.notice
@@ -320,6 +325,7 @@ final class AppRestart: ObservableObject {
         let notice = Self.deferredNotice
         Self.deferredNotice = nil
         Self.restoreCellular = false
+        initialFailure = Self.firstFailure
         report("cellular restart completed, data confirmed \(restored)")
         if restored {
             if let notice { TitleLaunch.shared.message = notice }

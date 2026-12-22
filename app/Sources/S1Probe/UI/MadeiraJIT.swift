@@ -683,6 +683,32 @@ final class MadeiraJIT: ObservableObject {
         Task { await putBack("Recovery finished.") }
     }
 
+    /// What a restart retry must do about the VPN. Another VPN stays in place.
+    var restartVPN: MadeiraShortcut.LoopStart {
+        .plan(loopRoute: LocalDevVPN.companionRoute, tunnel: LocalDevVPN.tunnelUp,
+              other: monitor.currentPath.usesInterfaceType(.other))
+    }
+
+    // The VPN dropped before the retry. Reconnect it while data is still on.
+    private func reconnectForRestart() async -> String? {
+        guard restartVPN == .connect else { return "Another VPN may be active." }
+        busy = true
+        preparing = true
+        defer {
+            preparing = false
+            busy = false
+        }
+        let companion = LocalDevVPN.name
+        let connected = await connect()
+        guard LocalDevVPN.name == companion else {
+            // The shortcut was set up for the other app, as in begin().
+            enabled = false
+            return "The VPN app changed. Review the Madeira JIT setup."
+        }
+        guard connected, await foreground() else { return "The local VPN didn’t reconnect." }
+        return nil
+    }
+
     // A completed game has already used this process's JIT pool. Only the
     // network handoff is needed for a restart. Keep the existing VPN in place.
     private var canPauseForRestart: Bool {
@@ -694,6 +720,8 @@ final class MadeiraJIT: ObservableObject {
     /// Only called by the Retry button. The caller owns restoration on every
     /// failure, including a cancelled shortcut that may have paused data.
     func pauseForRestart() async -> MadeiraShortcut.RestartRetry.Pause {
+        if !LocalDevVPN.companionRoute, automatic, pending == nil, !busy, !preparing,
+           let issue = await reconnectForRestart() { return .stopped(issue) }
         guard canPauseForRestart else {
             return .stopped("The network or JIT settings changed before the retry.")
         }

@@ -71,8 +71,16 @@ public enum MadeiraShortcut {
         }
 
         public static func canOffer(step: Int32, continuing: Bool, retried: Bool,
-                                    path: LaunchPath, companion: Bool) -> Bool {
-            (step == 3 || step == 4) && !continuing && !retried && path == .shortcut && companion
+                                    path: LaunchPath, vpn: LoopStart) -> Bool {
+            // A dropped companion can be reconnected first. Never displace another VPN.
+            (step == 3 || step == 4) && !continuing && !retried && path == .shortcut && vpn != .blocked
+        }
+
+        /// The failed step and its numeric codes from relaunch.c's
+        /// "<name> failed: [code/sub-code] <message>". Never the message.
+        public static func failure(step: Int32, line: String?) -> String {
+            guard let match = line?.firstMatch(of: #/failed: \[(-?[0-9]+)/(-?[0-9]+)\]/#) else { return "step \(step)" }
+            return "step \(step) [\(match.1)/\(match.2)]"
         }
 
         /// The VPN was up before the retry. Only restore data, and never

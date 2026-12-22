@@ -10,12 +10,12 @@ final class JitFailureReasonTests: XCTestCase {
             for path: MadeiraShortcut.LaunchPath in [.ordinary, .guided, .shortcut, .recovery] {
                 for continuing in [false, true] {
                     for retried in [false, true] {
-                        for companion in [false, true] {
+                        for vpn: MadeiraShortcut.LoopStart in [.keep, .connect, .blocked] {
                             let offered = MadeiraShortcut.RestartRetry.canOffer(
                                 step: step, continuing: continuing, retried: retried,
-                                path: path, companion: companion)
+                                path: path, vpn: vpn)
                             let safe = [3, 4].contains(step) && !continuing && !retried
-                            XCTAssertEqual(offered, safe && path == .shortcut && companion)
+                            XCTAssertEqual(offered, safe && path == .shortcut && vpn != .blocked)
                         }
                     }
                 }
@@ -30,6 +30,14 @@ final class JitFailureReasonTests: XCTestCase {
         for plan: MadeiraShortcut.Restore in [.data, .disconnect, .previous, .dataThenStopLoop, .stopLoop] {
             XCTAssertEqual(Retry.recovery(pending: plan, handedOff: true), plan)
         }
+    }
+
+    func testRestartReportKeepsCodesWithoutTheMessage() {
+        typealias Retry = MadeiraShortcut.RestartRetry
+        XCTAssertEqual(Retry.failure(step: 3, line: "RemotePairing tunnel and RSD failed: [-7/54] private text [1/2]"),
+                       "step 3 [-7/54]")
+        XCTAssertEqual(Retry.failure(step: 4, line: "app service"), "step 4")
+        XCTAssertEqual(Retry.failure(step: -1, line: nil), "step -1")
     }
 
     func testRestartStopsOnCancellationOrMissingShortcutReply() {
