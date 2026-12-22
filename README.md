@@ -5,23 +5,82 @@ Unofficial fork combining Playport 0.5.0 and subsequent upstream fixes through
 and build work from [KevZhi](https://github.com/KevZhi/playport/tree/iphone-duo).
 The upstream links below describe the official app. The Duo build is experimental.
 
-## Get the unsigned IPA
+## Install Playport Duo
 
-1. Open [Playport Duo IPA](https://github.com/renegades43/Playport-Duo/actions/workflows/duo.yml)
-   while signed in. Choose a successful run on main and download **Playport-Duo-unsigned**
-   under Artifacts. Intermediate files such as phone-resources are for the build only.
-2. Unzip the download. Sign **Playport-Duo-unsigned.ipa** in Feather with your own
-   developer certificate. Keep **PlayportJIT** and the **Increased Memory Limit** entitlement.
-   The included SHA256SUMS applies before signing. Keep personal certificates and pairing files off GitHub.
-3. Enable Developer Mode, connect LocalDevVPN for built-in JIT and follow the setup checklist.
-   On the game page, enable **Virtual gamepad** under Game options before launch. Open the
-   Duo upright to put the game above the controls. Edit layouts under **Settings → Virtual gamepad**.
-   The game keeps its launch resolution when moving between displays. Game compatibility varies.
+You need an iPhone on iOS 26 or later, Feather and your own developer certificate.
+JIT has been tested on iOS 27.0 and 27.1. iOS 27.2 has a known JIT problem, and iOS 26 is
+untested. See the [tested iOS versions](docs/DEVICE.md#known-good-ios-versions). You do not
+need a GitHub account.
+
+1. In Feather, open **Sources** and add this address once:
+
+   ```text
+   https://github.com/renegades43/Playport-Duo/releases/latest/download/source.json
+   ```
+
+   It always lists the [latest stable release](https://github.com/renegades43/Playport-Duo/releases/latest).
+2. Download **Playport Duo** from the source and sign it with your certificate. Keep the
+   **PlayportJIT** extension and the **Increased Memory Limit** entitlement, then install it.
+3. Turn on **Developer Mode** in iOS Settings › Privacy & Security.
+4. Install a VPN app for built-in JIT. **LocalDevVPN** from the App Store is the default.
+   **Duo Loop**, in the same Feather source, is an alternative if your certificate's profiles
+   support packet tunnels. Keep its **TunnelProv** extension and VPN permission when signing,
+   then select it in Playport under **Settings → Setup check → VPN app**.
+5. Open Playport and follow the setup checklist. On iOS 27, pair on the phone over Wi-Fi, then
+   launch a game once on Wi-Fi to finish setup. On iOS 26, import a pairing file from Files.
+
+### Play on cellular
+
+This needs iOS 27, built-in JIT and the Wi-Fi setup above.
+
+1. Leave cellular data on and tap **Play** on a downloaded game.
+2. If Playport asks, turn off **Cellular Data** in Control Center. Keep the VPN connected.
+3. At **JIT ready**, turn data back on, or choose **Continue offline**. If you cancel or see an
+   error, turn data back on yourself.
+
+To automate this, set up the optional **Madeira JIT** shortcut in the checklist's
+**Automatic cellular JIT** step, or later under **Settings → Setup check → Madeira JIT •
+Cellular play**. Cellular setup can still fail, and then you need Wi-Fi or a hotspot.
+
+### Touch controls
+
+On-screen controls show by default when no controller is connected. To put the game above the
+controls on an unfolded Duo, turn on **Virtual gamepad** under Game options before launch and
+hold the phone upright. Edit layouts under **Settings → Virtual gamepad**. The game keeps its
+launch resolution when moving between displays. Game compatibility varies.
+
+### Install without the source
+
+Download [Playport-Duo.ipa](https://github.com/renegades43/Playport-Duo/releases/latest/download/Playport-Duo.ipa)
+and import it into Feather, then continue from the signing in step 2. The IPA is unsigned.
+To check the download, compare it with
+[SHA256SUMS](https://github.com/renegades43/Playport-Duo/releases/latest/download/SHA256SUMS)
+before you sign it. [All releases](https://github.com/renegades43/Playport-Duo/releases) lists
+earlier versions and release notes.
+
+### Update
+
+Back up important saves. Download the new version from the source, sign it with the same
+team and app ID, and install it over the existing app. Do not delete the old app first,
+because that deletes its games and saves. Keep certificates and pairing files off GitHub.
+
+### Test builds
+
+Test builds try out fixes before a stable release and may break. They have a separate source:
+
+```text
+https://raw.githubusercontent.com/renegades43/Playport-Duo/feather-test/source.json
+```
+
+A test build uses the same app ID as the stable app, so it replaces your stable install.
+Back up important saves first, and do not delete the app to switch between the two. The
+stable source never lists test builds.
 
 ## Build and update
 
 Changes to the app, runtime, pins or workflow on main or iphone-duo trigger an unsigned build.
-Use **Run workflow** to rebuild manually. Downloads expire after 30 days. This fork does
+Use **Run workflow** on [Playport Duo IPA](https://github.com/renegades43/Playport-Duo/actions/workflows/duo.yml)
+to rebuild manually. Workflow downloads expire after 30 days, release downloads do not. This fork does
 not automatically merge upstream changes. Sync the fork after reviewing upstream changes,
 resolve conflicts and recheck the build. The workflow uses standard GitHub runners, stages
 dependencies on ARM Linux and packages the app with Xcode 27.1 or later in the 27 series.
@@ -162,6 +221,9 @@ KosmicKrisp, geometry shaders in KosmicKrisp), dozens of bug fixes, and the
 diagnostics behind them. Each one is a reviewable patch with the evidence for it.
 
 ## Install
+
+> These steps are for the official app. For this fork, see
+> [Install Playport Duo](#install-playport-duo).
 
 Playport is not on the App Store: you sideload the `.ipa` yourself, with your
 own Apple ID (a free one works).
