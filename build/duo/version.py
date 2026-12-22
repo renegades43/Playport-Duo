@@ -17,8 +17,8 @@ def stamp(app):
     files = [app / "Info.plist", app / "PlayportJIT-Info.plist"]
     key = "CFBundleShortVersionString"
     upstream = plistlib.loads(files[0].read_bytes())[key]
-    # Feather compares only this string, so each test build needs its own.
-    version = duo_version(upstream) + ".3"
+    # Feather compares only this string, so each test build needs its own, above stable's 0.5.15.
+    version = "0.5.15.1"
     for path in files:
         data = plistlib.loads(path.read_bytes())
         if data[key] != upstream:
