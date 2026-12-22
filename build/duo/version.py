@@ -17,20 +17,21 @@ def stamp(app):
     files = [app / "Info.plist", app / "PlayportJIT-Info.plist"]
     key = "CFBundleShortVersionString"
     upstream = plistlib.loads(files[0].read_bytes())[key]
-    version = duo_version(upstream)
+    # Feather compares only this string, so each test build needs its own.
+    version = duo_version(upstream) + ".1"
     for path in files:
         data = plistlib.loads(path.read_bytes())
         if data[key] != upstream:
             raise ValueError("App and extension versions differ")
         data[key] = version
-        data["CFBundleVersion"] = "4"  # Cellular test build
+        data["CFBundleVersion"] = "5"  # Cellular test build
         path.write_bytes(plistlib.dumps(data, sort_keys=False))
     project = app / "Xcode/project.yml"
     before = f'MARKETING_VERSION: "{upstream}"'
     text = project.read_text()
     if text.count(before) != 1:
         raise ValueError("Unexpected Xcode version")
-    text = text.replace('CURRENT_PROJECT_VERSION: "1"', 'CURRENT_PROJECT_VERSION: "4"')
+    text = text.replace('CURRENT_PROJECT_VERSION: "1"', 'CURRENT_PROJECT_VERSION: "5"')
     project.write_text(text.replace(before, f'MARKETING_VERSION: "{version}"'))
     return version
 
