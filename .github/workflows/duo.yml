@@ -36,13 +36,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           base=e02cbe2b7955b6613118e0e2531e179586bbbcac
-          # Only this release of the tested 0.5.16 app and build trees.
+          # Only this release of the tested 0.5.15 app and build trees.
           # The existing runtime comparison, artifact origin and SHA-256 still apply.
           app_only=()
           if [[ "$GITHUB_REF" == refs/heads/main &&
                 "$(git rev-parse HEAD:.github/workflows/updates.yml)" == 76061e5644c7eb451b29aec7316d831e642b9c2f &&
                 "$(git rev-parse HEAD:app)" == 8e1b18aee623fef531227c8dc0a3f145af8a0988 &&
-                "$(git rev-parse HEAD:build)" == 9f71e39ca0f94e3cf88b78eb1615fa9d530ca110 ]]; then
+                "$(git rev-parse HEAD:build)" == 9a48c76daf5fa816eb660ca5550f3179c305a8f8 ]]; then
             app_only=(':(exclude)app/Sources/S1Probe/LaunchCoordinator.swift' ':(exclude).github/workflows/updates.yml')
           fi
           if git merge-base --is-ancestor "$base" HEAD &&

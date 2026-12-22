@@ -1,13 +1,11 @@
 Community build of [Playport](https://github.com/playportdev/playport) for both Duo displays with touch controls, controller switching and offline compatibility reports.
 
-### What changed in 0.5.16
+### What changed in 0.5.15
 
 - After a game on cellular, Playport asks before it pauses data again. With automatic Madeira JIT on, choose **Retry** to restart Playport and restore data, or **Not now** to keep data on and reopen Playport yourself. If a retry stops, Playport says why.
 - The setup checklist says what built-in JIT needs on Wi-Fi and cellular. On iOS 27 it has an optional step for the Madeira JIT shortcut.
 - You can test a saved pairing over cellular from Setup check.
 - **The Witcher 3** (DX11) starts at 720p widescreen with a 30 fps limit. You can change both in Game options. Its saved display settings are restored when you quit.
-
-There is no stable 0.5.15. That number was used for a test build.
 
 ### Play on cellular with Madeira JIT on iOS 27
 
@@ -71,7 +69,7 @@ Tap the game with three fingers or hold Home on a controller, then choose **Disp
 
 Existing per-game choices are preserved. Reset now selects Auto. Choose Fit at 100% to disable border detection, or use its Zoom adjustment for manual control. Fill crops the edges. Stretch lets you set width and height separately.
 
-Duo 0.5.16 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is sixteen higher than the corresponding upstream release.
+Duo 0.5.15 is based on Playport 0.5.0. During the 0.5 series the Duo patch number is fifteen higher than the corresponding upstream release.
 
 ### Feather
 

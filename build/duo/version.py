@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Duo patch numbers are 16 higher than upstream during 0.5. 0.5.15 was only a test build."""
+"""Fifteen Duo updates follow upstream 0.5.0. Keep room for its next patch."""
 from pathlib import Path
 import plistlib
 import re
@@ -10,7 +10,7 @@ def duo_version(upstream):
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", upstream):
         raise ValueError(upstream)
     major, minor, patch = map(int, upstream.split("."))
-    return f"0.5.{patch + 16}" if (major, minor) == (0, 5) else upstream
+    return f"0.5.{patch + 15}" if (major, minor) == (0, 5) else upstream
 
 
 def stamp(app):
