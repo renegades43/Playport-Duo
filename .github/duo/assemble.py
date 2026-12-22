@@ -49,7 +49,7 @@ def listing(ipa, version, revision):
     url = f"{URL}/releases/download/duo-{version}/Playport-Duo.ipa"
     item = dict(version=version, date=date, size=ipa.stat().st_size, downloadURL=url,
                 buildVersion=app["CFBundleVersion"], minOSVersion=app["MinimumOSVersion"],
-                localizedDescription=f"Playport Duo {version} · Cellular JIT now waits for your return before opening games. Start with data on. If asked to pause data, turn it back on at JIT ready or if you cancel. Includes a BioShock 2 Steam launch fix and clearer Duo Loop shortcut instructions.")
+                localizedDescription=f"Playport Duo {version} · After a game on cellular, choose Retry if Playport can’t restart by itself. The setup checklist now covers what JIT needs on Wi-Fi and cellular, with an optional Madeira JIT shortcut step. The Witcher 3 (DX11) uses a phone-friendly resolution and restores its saved display settings when you quit.")
     game = dict(name="Playport Duo", bundleIdentifier=BUNDLE, developerName="Playport contributors & renegades43",
                 iconURL=icon, subtitle="PC games on iPhone and Duo", tintColor="F5B544",
                 localizedDescription="Community fork with touch and controller support, adaptive layouts and offline compatibility reports. Keep the JIT extension when signing.",

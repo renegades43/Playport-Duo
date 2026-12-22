@@ -182,7 +182,7 @@ final class InGameMenu: ObservableObject {
         case .menu: resume()
         case .y:
             displayRow = 0
-            store.save(Display.Presentation(), for: id)
+            store.save(store.defaultValue(for: id), for: id)
         case .up: displayRow = max(0, displayRow - 1)
         case .down: displayRow = min(value.mode == .auto ? 0 : value.mode == .stretch ? 2 : 1, displayRow + 1)
         case .left, .right, .a:

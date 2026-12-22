@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// First run (Setup.dc.html): what a game needs from this phone, as four
+// First run (Setup.dc.html): what a game needs from this phone, as
 // steps: the pairing JIT uses (on iOS 27 made on the phone, decision 0033;
-// on iOS 26 a file chosen from Files), LocalDevVPN's tunnel, the Increased
+// on iOS 26 a file chosen from Files), LocalDevVPN's tunnel, the Madeira JIT
+// shortcut (optional, only where Playport can use it: `steps`), the Increased
 // Memory Limit entitlement in the signature (a signer chose it, so a player
 // may only be able to put it off with "Not now"; docs/DISTRIBUTION.md
 // section 6), and Accounts (optional: Steam, GOG or Epic Games signed in, or "Not now"; the step's
@@ -16,7 +17,7 @@
 import Foundation
 
 public enum SetupStep: String, CaseIterable, Sendable {
-    case pairing, vpn, memory, steam
+    case pairing, vpn, cellular, memory, steam
 }
 
 /// What the app reads from the phone for the checks.
@@ -51,6 +52,10 @@ public struct SetupFacts: Equatable, Sendable {
     public var memoryEntitled: Bool?
     /// The player chose "Not now" on the Memory step.
     public var memorySkipped: Bool
+    /// The Madeira JIT shortcut passed its test, so Play pauses and restores cellular data by itself.
+    public var cellularAutomatic: Bool = false
+    /// The player chose "Not now" on the cellular step.
+    public var cellularSkipped: Bool = false
     /// Where JIT comes from (JitMethod): only the built-in helper needs the pairing,
     /// and only it and StikDebug need LocalDevVPN.
     public var jit: JitMethod
@@ -73,6 +78,10 @@ public struct SetupFacts: Equatable, Sendable {
     public var jitReady: Bool { pairing || !jit.usesPairing }
     /// The LocalDevVPN step is settled: connected, or not needed by the JIT method.
     public var tunnelReady: Bool { tunnelUp == true || !jit.usesTunnel }
+    /// The shortcut works only with the built-in helper on iOS 27 (MadeiraJIT), as on-phone pairing does.
+    public var offersCellular: Bool { pairsOnPhone && jit == .builtIn }
+    /// The optional cellular step is settled: set up, put off, or not offered here.
+    public var cellularReady: Bool { cellularAutomatic || cellularSkipped || !offersCellular }
 }
 
 /// One step's card: done or not, its text, and what A does on it (nil: nothing to do).
@@ -97,13 +106,13 @@ public enum SetupChecklist {
             }
             if f.pairsOnPhone {
                 return SetupItem(step: step, done: f.pairing, title: "Pairing",
-                                 detail: f.pairing ? "This iPhone is paired with itself, so games run fast."
-                                     : "Games need JIT, and pairing lets Playport turn it on by itself. Made on this iPhone; iOS asks you to approve it.",
+                                 detail: f.pairing ? "This iPhone is paired with itself, for JIT on Wi-Fi and cellular."
+                                     : "Games need JIT, and pairing lets Playport turn it on by itself. Connect to Wi-Fi and turn on Developer Mode first.",
                                  action: f.pairing ? "Pair again" : "Pair this iPhone")
             }
             return SetupItem(step: step, done: f.pairing, title: "Pairing file",
                              detail: f.pairing ? "Imported, so games run fast."
-                                 : "Games need JIT, and a pairing file lets Playport turn it on by itself. Made once on a computer; pick it from Files.",
+                                 : "Games need JIT, and a pairing file lets Playport turn it on by itself. Turn on Developer Mode, make the file once on a computer and pick it from Files.",
                              action: f.pairing ? "Choose another file" : "Choose file")
         case .vpn:
             if !f.jit.usesTunnel {
@@ -112,9 +121,22 @@ public enum SetupChecklist {
             }
             let up = f.tunnelUp == true
             return SetupItem(step: step, done: up, title: "Local VPN",
-                             detail: up ? "Connected. Keep it on while you play."
-                                 : f.tunnelUp == nil ? "Checking…" : "Open LocalDevVPN or Duo Loop and approve the connection if asked.",
+                             detail: up ? "Connected. Keep it on while you play, on any connection."
+                                 : f.tunnelUp == nil ? "Checking…" : "JIT needs it, even on Wi-Fi. Open LocalDevVPN or Duo Loop, and allow the VPN and Local Network if asked.",
                              action: up ? nil : "Turn it on")
+        case .cellular:
+            let detail: String
+            if f.cellularAutomatic {
+                detail = "The Madeira JIT shortcut is set up. Play pauses cellular data for JIT, then turns it back on."
+            } else if f.cellularSkipped {
+                detail = "Not now. On cellular, Play asks you to turn data off and on in Control Center."
+            } else if !f.pairing {
+                detail = "Optional. Finish Pairing first, then add the Madeira JIT shortcut here."
+            } else {
+                detail = "Optional. Add the Madeira JIT shortcut so Play turns data off and on for you. Test it with Wi-Fi off."
+            }
+            return SetupItem(step: step, done: f.cellularReady, title: "Automatic cellular JIT", detail: detail,
+                             action: !f.pairing ? nil : f.cellularAutomatic ? "Review" : "Set up shortcut")
         case .memory:
             let on = f.memoryEntitled == true
             let detail: String
@@ -141,18 +163,23 @@ public enum SetupChecklist {
         }
     }
 
-    public static func items(_ f: SetupFacts) -> [SetupItem] { SetupStep.allCases.map { item($0, f) } }
+    /// The steps this phone and JIT method have, in order.
+    public static func steps(_ f: SetupFacts) -> [SetupStep] {
+        SetupStep.allCases.filter { $0 != .cellular || f.offersCellular }
+    }
+
+    public static func items(_ f: SetupFacts) -> [SetupItem] { steps(f).map { item($0, f) } }
 
     /// Where the ring starts: the first step not done, else the first.
     public static func firstTodo(_ f: SetupFacts) -> SetupStep {
         items(f).first { !$0.done }?.step ?? .pairing
     }
 
-    /// Every step settled: the pairing and LocalDevVPN done, Increased Memory
+    /// Every step settled: the pairing and LocalDevVPN done, the shortcut set up or put off, Increased Memory
     /// Limit on or put off, Steam signed in or put off ("Not now"). A first
     /// run's checklist cannot be left before this.
     public static func complete(_ f: SetupFacts) -> Bool {
-        f.jitReady && f.tunnelReady && (f.memoryEntitled == true || f.memorySkipped)
+        f.jitReady && f.tunnelReady && f.cellularReady && (f.memoryEntitled == true || f.memorySkipped)
             && (f.accountSignedIn == true || f.steamSkipped)
     }
 
@@ -161,18 +188,19 @@ public enum SetupChecklist {
         !firstRun || complete(f)
     }
 
-    /// Whether a step offers "Not now": on a first run, the Memory step while the
+    /// Whether a step offers "Not now": on a first run, the cellular step until it is set up, the Memory step while the
     /// entitlement is not on, the Steam step while signed out, and neither once put off.
     public static func offersNotNow(_ step: SetupStep, _ f: SetupFacts, firstRun: Bool) -> Bool {
         guard firstRun else { return false }
         switch step {
+        case .cellular: return !f.cellularReady
         case .memory: return f.memoryEntitled != true && !f.memorySkipped
         case .steam: return f.accountSignedIn != true && !f.steamSkipped
         case .pairing, .vpn: return false
         }
     }
 
-    /// Steps done, for Settings' summary ("2 of 4 done").
+    /// Steps done, for Settings' summary ("2 of 5 done").
     public static func doneCount(_ f: SetupFacts) -> Int { items(f).filter(\.done).count }
 
     /// Start on an unpaired phone, and resume an unfinished first run even if
@@ -222,6 +250,7 @@ public enum SetupChecklist {
     public static func summary(_ f: SetupFacts) -> String {
         "controller=\(f.controller ?? "none") pairing=\(f.pairing ? (f.pairsOnPhone ? "on-phone" : "file") : "missing")"
             + " vpn=\(f.tunnelUp.map { $0 ? "up" : "down" } ?? "unknown")"
+            + (f.offersCellular ? " cellular=\(f.cellularAutomatic ? "automatic" : "guided")" + (f.cellularSkipped ? " (not now)" : "") : "")
             + " memory=\(f.memoryEntitled.map { $0 ? "on" : "off" } ?? "unknown")"
             + (f.memorySkipped ? " (not now)" : "")
             + " steam=\(f.steamSignedIn.map { $0 ? "signed-in" : "signed-out" } ?? "unknown")"

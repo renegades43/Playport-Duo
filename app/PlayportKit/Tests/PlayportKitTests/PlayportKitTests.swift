@@ -1988,16 +1988,51 @@ final class SetupChecklistTests: XCTestCase {
         f.tunnelUp = true
         XCTAssertEqual(SetupChecklist.item(.pairing, f).action, "Pair again")
         XCTAssertNil(SetupChecklist.item(.vpn, f).action)
+        XCTAssertEqual(SetupChecklist.firstTodo(f), .cellular)
+        f.cellularSkipped = true
         XCTAssertEqual(SetupChecklist.firstTodo(f), .memory)
-        XCTAssertEqual(SetupChecklist.doneCount(f), 2)
+        XCTAssertEqual(SetupChecklist.doneCount(f), 3)
         f.memoryEntitled = true
         XCTAssertNil(SetupChecklist.item(.memory, f).action)
         XCTAssertEqual(SetupChecklist.firstTodo(f), .steam)
-        XCTAssertEqual(SetupChecklist.doneCount(f), 3)
+        XCTAssertEqual(SetupChecklist.doneCount(f), 4)
         f.steamSignedIn = true
         XCTAssertEqual(SetupChecklist.firstTodo(f), .pairing)
-        XCTAssertEqual(SetupChecklist.doneCount(f), 4)
+        XCTAssertEqual(SetupChecklist.doneCount(f), 5)
         XCTAssertEqual(SetupChecklist.item(.vpn, SetupFacts(tunnelUp: nil)).detail, "Checking…")
+    }
+
+    func testTheCellularShortcutIsOptionalAndOnlyOfferedWhereItWorks() {
+        var f = SetupFacts(tunnelUp: true, steamSkipped: true, memoryEntitled: true)
+        XCTAssertEqual(SetupChecklist.steps(f), [.pairing, .vpn, .cellular, .memory, .steam])
+        // The shortcut's test needs a pairing, so there is nothing to do before it.
+        XCTAssertNil(SetupChecklist.item(.cellular, f).action)
+        f.pairing = true
+        XCTAssertEqual(SetupChecklist.item(.cellular, f).action, "Set up shortcut")
+        XCTAssertFalse(SetupChecklist.complete(f))
+        XCTAssertTrue(SetupChecklist.offersNotNow(.cellular, f, firstRun: true))
+        XCTAssertFalse(SetupChecklist.offersNotNow(.cellular, f, firstRun: false))
+        // Without the shortcut a game still starts.
+        XCTAssertEqual(SetupChecklist.beforeLaunch(f), .go)
+        f.cellularSkipped = true
+        XCTAssertTrue(SetupChecklist.complete(f))
+        XCTAssertFalse(SetupChecklist.offersNotNow(.cellular, f, firstRun: true))
+        XCTAssertEqual(SetupChecklist.item(.cellular, f).action, "Set up shortcut")
+        f.cellularSkipped = false
+        f.cellularAutomatic = true
+        XCTAssertTrue(SetupChecklist.item(.cellular, f).done)
+        XCTAssertTrue(SetupChecklist.complete(f))
+        f.cellularAutomatic = false
+        // iOS 26, StikDebug and another app never use it, and never wait for it.
+        f.pairsOnPhone = false
+        XCTAssertFalse(SetupChecklist.steps(f).contains(.cellular))
+        XCTAssertTrue(SetupChecklist.complete(f))
+        f.pairsOnPhone = true
+        for method in [JitMethod.stikDebug, .external] {
+            f.jit = method
+            XCTAssertFalse(SetupChecklist.steps(f).contains(.cellular))
+            XCTAssertTrue(SetupChecklist.complete(f))
+        }
     }
 
     func testTheChecklistOpensByItselfOnlyOnAFirstRun() {
@@ -2014,6 +2049,7 @@ final class SetupChecklistTests: XCTestCase {
         // done first: steps are freely navigable, only leaving is gated.
         for onPhone in [false, true] {
             var f = SetupFacts(pairsOnPhone: onPhone, tunnelUp: false, steamSignedIn: true, memoryEntitled: true)
+            f.cellularSkipped = true
             XCTAssertFalse(SetupChecklist.complete(f))
             XCTAssertFalse(SetupChecklist.canLeave(f, firstRun: true))
             XCTAssertTrue(SetupChecklist.canLeave(f, firstRun: false))
@@ -2031,12 +2067,13 @@ final class SetupChecklistTests: XCTestCase {
 
     func testNotNowSettlesOnlyTheOptionalSteamStep() {
         var f = SetupFacts(steamSkipped: true, memoryEntitled: true)
+        f.cellularSkipped = true
         XCTAssertFalse(SetupChecklist.complete(f))
         f.pairing = true
         f.tunnelUp = true
         XCTAssertTrue(SetupChecklist.complete(f))
         XCTAssertTrue(SetupChecklist.canLeave(f, firstRun: true))
-        XCTAssertEqual(SetupChecklist.doneCount(f), 4)
+        XCTAssertEqual(SetupChecklist.doneCount(f), 5)
         XCTAssertTrue(SetupChecklist.item(.steam, f).done)
         // Not now never claims to be signed in or disables later sign-in.
         XCTAssertTrue(SetupChecklist.item(.steam, f).detail.hasPrefix("Not now."))
@@ -2052,6 +2089,7 @@ final class SetupChecklistTests: XCTestCase {
         XCTAssertFalse(SetupChecklist.offersNotNow(.steam, f, firstRun: true))
         // GOG alone settles the Accounts step too.
         var g = SetupFacts(pairing: true, tunnelUp: true, steamSignedIn: false, memoryEntitled: true)
+        g.cellularSkipped = true
         XCTAssertFalse(SetupChecklist.complete(g))
         g.gogSignedIn = true
         XCTAssertTrue(SetupChecklist.complete(g))
@@ -2070,6 +2108,7 @@ final class SetupChecklistTests: XCTestCase {
 
     func testTheMemoryStepIsTheEntitlementOrNotNow() {
         var f = SetupFacts(pairing: true, tunnelUp: true, steamSignedIn: true, memoryEntitled: false)
+        f.cellularSkipped = true
         XCTAssertFalse(SetupChecklist.complete(f))
         XCTAssertFalse(SetupChecklist.canLeave(f, firstRun: true))
         XCTAssertEqual(SetupChecklist.firstTodo(f), .memory)
@@ -2087,6 +2126,7 @@ final class SetupChecklistTests: XCTestCase {
         XCTAssertFalse(SetupChecklist.offersNotNow(.memory, f, firstRun: true))
         // An unreadable signature is not on.
         f = SetupFacts(pairing: true, tunnelUp: true, steamSignedIn: true, memoryEntitled: nil)
+        f.cellularSkipped = true
         XCTAssertFalse(SetupChecklist.complete(f))
         XCTAssertTrue(SetupChecklist.item(.memory, f).detail.contains("could not read"))
         f.memoryEntitled = true

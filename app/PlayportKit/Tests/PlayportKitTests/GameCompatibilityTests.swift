@@ -111,4 +111,112 @@ extension GameCompatibilityTests {
         receipt.executable = "MP/Builds/Binaries/Bioshock2Launcher.exe"
         XCTAssertEqual(scan().title(id: "app-8850")?.executable, #"MP\Builds\Binaries\Bioshock2Launcher.exe"#)
     }
+
+    func testWitcherGuestAndOverrides() {
+        let game = WitcherDisplay.defaults.settings
+        let global = LaunchSettings(screen: "900", aspect: "phone", frameLimit: 60)
+        let choice = LaunchSettings.resolve(game: game, global: global)
+        XCTAssertEqual(choice.guestScreen, "16:9@720")
+        XCTAssertEqual(choice.frameLimit, 30)
+        let own = LaunchSettings(screen: "540", frameLimit: 45).over(game)
+        XCTAssertEqual(LaunchSettings.resolve(game: own, global: global).guestScreen, "16:9@540")
+        XCTAssertEqual(LaunchSettings.resolve(game: own, global: global).frameLimit, 45)
+        XCTAssertTrue(WitcherDisplay.applies(appID: 292030, exe: #"C:\Games\The Witcher 3\bin\x64\Witcher3.exe"#))
+        XCTAssertFalse(WitcherDisplay.applies(appID: 292030, exe: "bin/x64_dx12/witcher3.exe"))
+        XCTAssertFalse(WitcherDisplay.applies(appID: 8850, exe: "bin/x64/witcher3.exe"))
+    }
+
+    private func withWitcherFolder(_ test: (WitcherDisplay, URL, URL) throws -> Void) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let file = root.appendingPathComponent("The Witcher 3/user.settings")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try test(WitcherDisplay(documents: root, state: root.appendingPathComponent("state")), file, root)
+    }
+
+    func testWitcherRestoresExactPCSettingsAfterInterruption() throws {
+        try withWitcherFolder { display, file, root in
+            let original = Data("\u{feff}[Viewport]\r\nResolution=\"3440x1440\"\r\nOther=5\r\nfullscreenmode = 2\r\nVSync=true\r\n[Video]\r\nResolution=7\r\n".utf8)
+            try original.write(to: file)
+            XCTAssertTrue(try display.begin())
+            XCTAssertTrue(display.pending)
+            XCTAssertThrowsError(try display.begin())
+            let active = try String(contentsOf: file, encoding: .utf8)
+            XCTAssertTrue(active.contains("Resolution=\"-1x-1\"\r\nFullScreenMode=1\r\nVSync=false\r\nOther=5"))
+            XCTAssertFalse(active.contains("3440"))
+            XCTAssertTrue(active.contains("[Video]\r\nResolution=7"))
+            try WitcherDisplay(documents: root, state: root.appendingPathComponent("state")).restore()
+            XCTAssertFalse(display.pending)
+            XCTAssertEqual(try Data(contentsOf: file), original)
+        }
+    }
+
+    func testWitcherRestoresOnlyManagedKeys() throws {
+        try withWitcherFolder { display, file, _ in
+            try Data("[Viewport]\nResolution=\"3440x1440\"\nGamma=1\n[Input]\nPad=0".utf8).write(to: file)
+            XCTAssertTrue(try display.begin())
+            try Data("[Viewport]\nVsync=false\nResolution=\"960x540\"\nGamma=2\n[Input]\nPad=1".utf8).write(to: file)
+            try display.restore()
+            XCTAssertEqual(try String(contentsOf: file, encoding: .utf8),
+                           "[Viewport]\nResolution=\"3440x1440\"\nGamma=2\n[Input]\nPad=1")
+        }
+    }
+
+    func testWitcherSkipsMissingAndRejectsUnsafeSettings() throws {
+        try withWitcherFolder { display, file, root in
+            XCTAssertFalse(try display.begin())
+            let target = root.appendingPathComponent("other")
+            let contents = Data("[Video]\nName=X".utf8)
+            try contents.write(to: target)
+            try FileManager.default.createSymbolicLink(at: file, withDestinationURL: target)
+            XCTAssertThrowsError(try display.begin())
+            XCTAssertEqual(try Data(contentsOf: target), contents)
+            try FileManager.default.removeItem(at: file)
+            try Data("[Viewport]\n[Viewport]".utf8).write(to: file)
+            XCTAssertThrowsError(try display.begin())
+            XCTAssertFalse(display.pending)
+        }
+    }
+
+    func testWitcherPutsBackSettingsRemovedDuringPlay() throws {
+        try withWitcherFolder { display, file, _ in
+            let original = Data("[Viewport]\nResolution=\"3440x1440\"".utf8)
+            try original.write(to: file)
+            XCTAssertTrue(try display.begin())
+            try FileManager.default.removeItem(at: file)
+            try display.restore()
+            XCTAssertEqual(try Data(contentsOf: file), original)
+            XCTAssertFalse(display.pending)
+        }
+    }
+
+    func testWitcherRestoresOverDamagedOrMissingSettings() throws {
+        let original = Data("[Viewport]\nResolution=\"3440x1440\"\n[Video]\nVolume=4".utf8)
+        let damaged: [Data?] = [nil, Data(), Data([0]), Data("no sections".utf8)]
+        for contents in damaged {
+            try withWitcherFolder { display, file, _ in
+                try original.write(to: file)
+                XCTAssertTrue(try display.begin())
+                if let contents { try contents.write(to: file) } else {
+                    try FileManager.default.removeItem(at: file.deletingLastPathComponent())
+                }
+                try display.restore()
+                XCTAssertEqual(try Data(contentsOf: file), original)
+                XCTAssertFalse(display.pending)
+            }
+        }
+    }
+
+    func testWitcherKeepsJournalIfSettingsBecomeALink() throws {
+        try withWitcherFolder { display, file, root in
+            try Data("[Video]\nVolume=4".utf8).write(to: file)
+            XCTAssertTrue(try display.begin())
+            let target = root.appendingPathComponent("other")
+            try Data("[Video]\nName=X".utf8).write(to: target)
+            try FileManager.default.removeItem(at: file)
+            try FileManager.default.createSymbolicLink(at: file, withDestinationURL: target)
+            XCTAssertThrowsError(try display.restore())
+            XCTAssertTrue(display.pending)
+        }
+    }
 }
