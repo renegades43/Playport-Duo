@@ -6,9 +6,9 @@ import Foundation
 public struct WitcherDisplay: Sendable {
     public static let titleID = "app-292030"
     public static let defaults = CompatDefaults.Entry(
-        settings: LaunchSettings(screen: "540", aspect: "16:9", frameLimit: 30),
+        settings: LaunchSettings(screen: "720", aspect: "16:9", frameLimit: 30),
         controls: nil,
-        reason: "The Witcher 3 uses 540p widescreen at up to 30 fps. Fit keeps the picture steady between gameplay and videos.")
+        reason: "The Witcher 3 uses 720p widescreen at up to 30 fps. Fit keeps the picture steady between gameplay and videos.")
 
     public static func applies(appID: UInt32?, exe: String) -> Bool {
         guard appID == 292030 else { return false }

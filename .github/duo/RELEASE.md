@@ -5,7 +5,7 @@ Community build of [Playport](https://github.com/playportdev/playport) for both 
 - After a game on cellular, Playport asks before it pauses data again. With automatic Madeira JIT on, choose **Retry** to restart Playport and restore data, or **Not now** to keep data on and reopen Playport yourself. If a retry stops, Playport says why.
 - The setup checklist says what built-in JIT needs on Wi-Fi and cellular. On iOS 27 it has an optional step for the Madeira JIT shortcut.
 - You can test a saved pairing over cellular from Setup check.
-- **The Witcher 3** (DX11) starts at 540p widescreen with a 30 fps limit. You can change both in Game options. Its saved display settings are restored when you quit.
+- **The Witcher 3** (DX11) starts at 720p widescreen with a 30 fps limit. You can change both in Game options. Its saved display settings are restored when you quit.
 
 There is no stable 0.5.15. That number was used for a test build.
 

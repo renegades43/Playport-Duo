@@ -41,7 +41,7 @@ jobs:
           app_only=()
           if [[ "$GITHUB_REF" == refs/heads/main &&
                 "$(git rev-parse HEAD:.github/workflows/updates.yml)" == 76061e5644c7eb451b29aec7316d831e642b9c2f &&
-                "$(git rev-parse HEAD:app)" == ec0ce7a77a60577dc2dd6237e7a7fd2135796b5e &&
+                "$(git rev-parse HEAD:app)" == 8e1b18aee623fef531227c8dc0a3f145af8a0988 &&
                 "$(git rev-parse HEAD:build)" == 9f71e39ca0f94e3cf88b78eb1615fa9d530ca110 ]]; then
             app_only=(':(exclude)app/Sources/S1Probe/LaunchCoordinator.swift' ':(exclude).github/workflows/updates.yml')
           fi
