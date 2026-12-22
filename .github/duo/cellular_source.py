@@ -7,27 +7,29 @@ import tarfile
 
 from assemble import BUNDLE, URL, digest, listing, require
 
-TAG = "duo-test-0.5.14-b2"
-REVISION = "fec4a9666d618965eb3e0aa759aed3b9ffd10512"
-IPA = "Playport-Duo-0.5.14-Cellular-b2.ipa"
+TAG = "duo-test-0.5.14-b3"
+REVISION = "2c77538c08bd553f5146b3f1dee67eba447cc186"
+IPA = "Playport-Duo-0.5.14-Cellular-b3.ipa"
 SOURCE = "Playport-Duo-source.tar.gz"
-HASH = "e5a1d55bcdb59969d0f3cafd90f9ca312f26989c877989eacb63b9613e6f1911"
-SOURCE_HASH = "09a11547deb7fed418eb82bf54eb6e3f6ee0e6e2455bc54013275698dc68cd8b"
+HASH = "60927ceef9ae9f3c49ea8e959fe49dd896039852a8196d47ee9f1584fd711132"
+SOURCE_HASH = "d25e98156dc352c8b769e801e86eade4da1503342760b118f2d32de3aac26fec"
 FEED = "https://raw.githubusercontent.com/renegades43/Playport-Duo/feather-test/source.json"
-NOTES = ("Cellular JIT test · 0.5.14 build 2. Check JIT and Restart Duo Loop offer a Control Center test "
-         "on cellular. You can test the saved pairing before pairing again. Start with data on. "
-         "Follow the prompts and restore data when the test finishes or if you cancel.")
+NOTES = ("Cellular JIT test · 0.5.14 build 3. With Automatic JIT on, choose Retry if Playport can’t "
+         "reconnect to the phone after a game. Madeira briefly pauses data for one restart attempt, "
+         "then tries to restore it. Choose Not now to keep data on and reopen Playport yourself. "
+         "If service doesn’t return, check Cellular Data in Control Center. Report a problem now "
+         "includes the latest restart result even when the game log fills up.")
 
 def feed(ipa):
     require(digest(ipa) == HASH, "Wrong cellular IPA")
     source = listing(ipa, "0.5.14", REVISION)
     app = source["apps"][0]
     item = app["versions"][0]
-    require(item["buildVersion"] == "2" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
+    require(item["buildVersion"] == "3" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
     source.update(name="Playport Duo Test", identifier=BUNDLE + ".source.test",
                   website=f"{URL}/releases/tag/{TAG}")
     download = f"{URL}/releases/download/{TAG}/{IPA}"
-    item.update(downloadURL=download, date="2026-12-20T23:38:57Z", localizedDescription=NOTES)
+    item.update(downloadURL=download, date="2026-12-21T03:00:23Z", localizedDescription=NOTES)
     app.update(name="Playport Duo Test", versionDate=item["date"], downloadURL=download,
                buildVersion=item["buildVersion"], versionDescription=NOTES,
                localizedDescription="Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. " + NOTES)
