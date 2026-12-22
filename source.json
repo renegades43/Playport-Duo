@@ -1,36 +1,36 @@
 {
   "name": "Playport Duo Test",
   "identifier": "io.github.renegades43.playportduo.source.test",
-  "website": "https://github.com/renegades43/Playport-Duo/releases/tag/duo-test-0.5.14.1-b5",
-  "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/9e17186498c9bf48f7e1aa0ef351e567b8b0b6b2/app/Icon/AppIcon.png",
+  "website": "https://github.com/renegades43/Playport-Duo/releases/tag/duo-test-0.5.14.2-b6",
+  "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/cbec7e5fed7ad6c755214071640816cb3e009840/app/Icon/AppIcon.png",
   "apps": [
     {
       "name": "Playport Duo Test",
       "bundleIdentifier": "io.github.renegades43.playportduo",
       "developerName": "Playport contributors & renegades43",
-      "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/9e17186498c9bf48f7e1aa0ef351e567b8b0b6b2/app/Icon/AppIcon.png",
+      "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/cbec7e5fed7ad6c755214071640816cb3e009840/app/Icon/AppIcon.png",
       "subtitle": "PC games on iPhone and Duo",
       "tintColor": "F5B544",
-      "localizedDescription": "Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. Cellular JIT test · 0.5.14.1 build 5. Same fixes as build 4, with a new version number so Feather offers the update. With Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. If the VPN dropped, Retry reconnects it first, then Madeira briefly pauses data for one restart attempt and tries to restore it. If a retry stops, Playport now says why. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart.",
+      "localizedDescription": "Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. Cellular JIT test · 0.5.14.2 build 6. New: the setup checklist covers what JIT needs on Wi-Fi and cellular, and on iOS 27 it has an optional step for the Madeira JIT shortcut. The Witcher 3 (DX11) now runs at 540p with a 30 fps limit, and restores its saved display settings when you quit. Neither has been tested on a phone yet. From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart.",
       "versions": [
         {
-          "version": "0.5.14.1",
-          "date": "2026-12-22T18:00:07Z",
-          "size": 400118159,
-          "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.14.1-b5/Playport-Duo-0.5.14.1-Cellular-b5.ipa",
-          "buildVersion": "5",
+          "version": "0.5.14.2",
+          "date": "2026-12-22T21:19:59Z",
+          "size": 400147303,
+          "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.14.2-b6/Playport-Duo-0.5.14.2-Cellular-b6.ipa",
+          "buildVersion": "6",
           "minOSVersion": "26.0",
-          "localizedDescription": "Cellular JIT test · 0.5.14.1 build 5. Same fixes as build 4, with a new version number so Feather offers the update. With Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. If the VPN dropped, Retry reconnects it first, then Madeira briefly pauses data for one restart attempt and tries to restore it. If a retry stops, Playport now says why. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart."
+          "localizedDescription": "Cellular JIT test · 0.5.14.2 build 6. New: the setup checklist covers what JIT needs on Wi-Fi and cellular, and on iOS 27 it has an optional step for the Madeira JIT shortcut. The Witcher 3 (DX11) now runs at 540p with a 30 fps limit, and restores its saved display settings when you quit. Neither has been tested on a phone yet. From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart."
         }
       ],
-      "version": "0.5.14.1",
-      "versionDate": "2026-12-22T18:00:07Z",
-      "size": 400118159,
-      "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.14.1-b5/Playport-Duo-0.5.14.1-Cellular-b5.ipa",
-      "versionDescription": "Cellular JIT test · 0.5.14.1 build 5. Same fixes as build 4, with a new version number so Feather offers the update. With Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. If the VPN dropped, Retry reconnects it first, then Madeira briefly pauses data for one restart attempt and tries to restore it. If a retry stops, Playport now says why. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart.",
+      "version": "0.5.14.2",
+      "versionDate": "2026-12-22T21:19:59Z",
+      "size": 400147303,
+      "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.14.2-b6/Playport-Duo-0.5.14.2-Cellular-b6.ipa",
+      "versionDescription": "Cellular JIT test · 0.5.14.2 build 6. New: the setup checklist covers what JIT needs on Wi-Fi and cellular, and on iOS 27 it has an optional step for the Madeira JIT shortcut. The Witcher 3 (DX11) now runs at 540p with a 30 fps limit, and restores its saved display settings when you quit. Neither has been tested on a phone yet. From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart.",
       "screenshotURLs": [],
       "appPermissions": {},
-      "buildVersion": "5"
+      "buildVersion": "6"
     }
   ],
   "news": []
