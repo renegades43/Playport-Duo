@@ -174,7 +174,12 @@ struct RootView: View {
         // or why Playport could not restart itself (UI/LaunchViews.swift, LaunchMessage).
         // A step that failed shows on the launch failure screen instead (PadModal).
         .alert(item: Binding(get: { launch.message?.step == nil ? launch.message : nil }, set: { launch.message = $0 })) { m in
-            Alert(title: Text(m.title), message: Text(m.text), dismissButton: .default(Text("OK")))
+            if restart.offersRetry(m) {
+                return Alert(title: Text(m.title), message: Text(m.text),
+                             primaryButton: .default(Text("Retry")) { restart.retryOnCellular(m) },
+                             secondaryButton: .cancel(Text("Not now")) { restart.declineRetry() })
+            }
+            return Alert(title: Text(m.title), message: Text(m.text), dismissButton: .default(Text("OK")))
         }
     }
 }

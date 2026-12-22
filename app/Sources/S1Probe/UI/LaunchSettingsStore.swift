@@ -45,12 +45,14 @@ final class LaunchSettingsStore: ObservableObject {
     }()
 
     /// A game's compatibility default, nil for none.
-    func compat(for id: String) -> CompatDefaults.Entry? { Self.compat.entry(for: id) }
+    func compat(for id: String) -> CompatDefaults.Entry? {
+        Self.compat.entry(for: id) ?? (id == WitcherDisplay.titleID ? WitcherDisplay.defaults : nil)
+    }
 
     /// The person's own settings for a game over its compatibility default, over Playport's
     /// defaults for every game (LaunchSettings.everyGame, decision 0153).
     func effective(for title: InstalledTitle, inheritingGraphics: Bool = false) -> LaunchSettings.Effective {
-        let compat = LaunchSettings.overEveryGame(Self.compat.entry(for: title.id)?.settings)
+        let compat = LaunchSettings.overEveryGame(self.compat(for: title.id)?.settings)
         var game: LaunchSettings? = games[title.id].map { $0.over(compat) } ?? compat
         if inheritingGraphics { game?.graphics = compat.graphics }
         let arguments = (try? title.launchPlan(cohort: LibraryModel.cohort))?.args ?? []

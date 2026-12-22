@@ -164,6 +164,8 @@ final class SteamAccountModel: ObservableObject {
         guard Self.cloudOn, case .signedIn = state, !suspendedForLaunch, !cloudSyncing.contains(appID),
               let t = LibraryModel.shared.catalog.titles.first(where: { $0.appID == appID }),
               LaunchSettingsStore.shared.binding(for: t.id).wrappedValue.cloudSync ?? true else { return }
+        // A temporary phone display mode must never be sent to another PC.
+        if appID == 292030 && LibraryModel.witcherScreen.pending { return }
         cloudSyncing.insert(appID)
         defer { cloudSyncing.remove(appID) }
         do {

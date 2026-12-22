@@ -48,6 +48,7 @@ final class MadeiraJIT: ObservableObject {
     private nonisolated static let dataPause = OSAllocatedUnfairLock<MadeiraShortcut.DataPause?>(initialState: nil)
     @Published private(set) var waitingForShortcut = false
     @Published private(set) var restoringForGame = false
+    @Published private(set) var restartProgress: String?
     private var offlineChosen = false
     private var playCancelled = false
 
@@ -124,6 +125,17 @@ final class MadeiraJIT: ObservableObject {
             wifi: path.usesInterfaceType(.wifi), wired: path.usesInterfaceType(.wiredEthernet),
             vpn: path.usesInterfaceType(.other) && LocalDevVPN.companionRoute,
             cellularAvailable: cellObserved && cellMonitor.currentPath.status == .satisfied)
+    }
+
+    func setupRoute(candidate: Bool = false, wasCellular: Bool = false) -> MadeiraShortcut.SetupRoute {
+        guard #available(iOS 27, *) else { return .ordinary }
+        let path = monitor.currentPath
+        let local = path.status == .satisfied &&
+            (path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet))
+        return .choose(builtIn: JitProvider.method == .builtIn,
+                       hasPairing: candidate || BuiltInJitStatus.shared.pairingFile,
+                       pending: pending != nil, cellular: onCellular,
+                       wasCellular: wasCellular, wifiOrWired: local)
     }
 
     private var eligible: Bool {
@@ -247,7 +259,7 @@ final class MadeiraJIT: ObservableObject {
         }
     }
 
-    private func loopCheck(manual: Bool) async -> String? {
+    private func loopCheck(manual: Bool, pairingFile: Data? = nil) async -> String? {
         let provider = LocalDevVPN.name
         message = manual ? "Turn off Cellular Data in Control Center, then close it. Leave the VPN connected."
                          : "Waiting for cellular data to pause…"
@@ -286,7 +298,7 @@ final class MadeiraJIT: ObservableObject {
         }
         guard !cancelled, !Task.isCancelled, pausedNow else { return "The connection changed or the check stopped." }
         message = "Checking game debugging…"
-        let outcome = await prepare(port: port)
+        let outcome = await prepare(port: port, pairingFile: pairingFile)
         if cancelled || Task.isCancelled { return "Test cancelled." }
         guard pausedNow else { return pauseFailure(samplePause(&count)) }
         guard let outcome else { return "The JIT check couldn’t start. Close any game and try again." }
@@ -312,10 +324,24 @@ final class MadeiraJIT: ObservableObject {
     // before the data pause and keep it connected through actual activation.
     @discardableResult
     func testWithControlCenter() async -> Bool {
+        guard !JitSetup.shared.isActive else { return false }
+        return await runGuidedCheck(pairingFile: nil)
+    }
+
+    // Only the root setup sheet can supply a candidate. Do not read a
+    // different pairing from the Keychain when verifying a replacement.
+    func testForSetup(pairingFile: Data?) async -> Bool {
+        guard JitSetup.shared.presented, JitSetup.shared.phase == .testingCellular,
+              !playing, !guidePresented else { return false }
+        return await runGuidedCheck(pairingFile: pairingFile)
+    }
+
+    private func runGuidedCheck(pairingFile: Data?) async -> Bool {
         guard !busy, !preparing, pending == nil else { return false }
         manualResult = ""
-        guard eligible, !TitleLaunch.shared.running, !JitSetup.shared.isActive else {
-            manualResult = "Finish built-in pairing on Wi-Fi. Then disconnect Wi-Fi and leave cellular data on."
+        guard setupRoute(candidate: pairingFile != nil) == .cellular,
+              !TitleLaunch.shared.running, !Task.isCancelled else {
+            manualResult = "Start with Cellular Data on and Wi-Fi off. If the phone needs pairing, finish setup on Wi-Fi first."
             return false
         }
         busy = true
@@ -336,6 +362,7 @@ final class MadeiraJIT: ObservableObject {
                 return false
             }
         }
+        guard !Task.isCancelled else { return false }
         manualTesting = true
         manualTimeout = false
         cancelled = false
@@ -350,7 +377,7 @@ final class MadeiraJIT: ObservableObject {
             manualTesting = false
             cancelled = false
         }
-        if let problem = await loopCheck(manual: true) {
+        if let problem = await loopCheck(manual: true, pairingFile: pairingFile) {
             BuiltInJitStatus.shared.invalidateReadiness()
             let note = manualTimeout ? "The JIT test timed out after 90 seconds." : problem
             manualResult = note + " Turn Cellular Data back on in Control Center if it’s off."
@@ -363,7 +390,7 @@ final class MadeiraJIT: ObservableObject {
         return true
     }
 
-    private func prepare(port: UInt16? = nil) async -> String? {
+    private func prepare(port: UInt16? = nil, pairingFile: Data? = nil) async -> String? {
         let status = BuiltInJitStatus.shared
         for _ in 0..<60 {
             if cancelled || Task.isCancelled || (!manualTesting && expired) { return nil }
@@ -378,7 +405,7 @@ final class MadeiraJIT: ObservableObject {
         checking = stop
         defer { checking = nil }
         let result: String = await withCheckedContinuation { continuation in
-            status.check(initialPort: port, cancelled: stop, then: { continuation.resume(returning: $0) })
+            status.check(pairingFile: pairingFile, initialPort: port, cancelled: stop, then: { continuation.resume(returning: $0) })
         }
         if result == "ready" && !status.recentlyVerified { return nil }
         return result
@@ -656,9 +683,125 @@ final class MadeiraJIT: ObservableObject {
         Task { await putBack("Recovery finished.") }
     }
 
+    /// What a restart retry must do about the VPN. Another VPN stays in place.
+    var restartVPN: MadeiraShortcut.LoopStart {
+        .plan(loopRoute: LocalDevVPN.companionRoute, tunnel: LocalDevVPN.tunnelUp,
+              other: monitor.currentPath.usesInterfaceType(.other))
+    }
+
+    // The VPN dropped before the retry. Reconnect it while data is still on.
+    private func reconnectForRestart() async -> String? {
+        guard restartVPN == .connect else { return "Another VPN may be active." }
+        busy = true
+        preparing = true
+        defer {
+            preparing = false
+            busy = false
+        }
+        let companion = LocalDevVPN.name
+        let connected = await connect()
+        guard LocalDevVPN.name == companion else {
+            // The shortcut was set up for the other app, as in begin().
+            enabled = false
+            return "The VPN app changed. Review the Madeira JIT setup."
+        }
+        guard connected, await foreground() else { return "The local VPN didn’t reconnect." }
+        return nil
+    }
+
+    // A completed game has already used this process's JIT pool. Only the
+    // network handoff is needed for a restart. Keep the existing VPN in place.
+    private var canPauseForRestart: Bool {
+        automatic && pending == nil && !busy && !playing && !preparing && !holding &&
+            !restoring && !guidePresented && !JitSetup.shared.isActive && !TitleLaunch.shared.running &&
+            LocalDevVPN.companionRoute && UIApplication.shared.applicationState == .active
+    }
+
+    /// Only called by the Retry button. The caller owns restoration on every
+    /// failure, including a cancelled shortcut that may have paused data.
+    func pauseForRestart() async -> MadeiraShortcut.RestartRetry.Pause {
+        if !LocalDevVPN.companionRoute, automatic, pending == nil, !busy, !preparing,
+           let issue = await reconnectForRestart() { return .stopped(issue) }
+        guard canPauseForRestart else {
+            return .stopped("The network or JIT settings changed before the retry.")
+        }
+        busy = true
+        preparing = true
+        restartProgress = "Pausing cellular data with Madeira…"
+        pending = .data
+        let reply = await run(MadeiraShortcut.start)
+        if let issue = MadeiraShortcut.RestartRetry.shortcutIssue(reply) { return .stopped(issue) }
+        restartProgress = "Checking the local connection…"
+        var count = 0
+        var checks = 0
+        var state = Pause.waitingForData
+        let deadline = ContinuousClock.now + .seconds(15)
+        while !Task.isCancelled && ContinuousClock.now < deadline {
+            state = samplePause(&count)
+            switch state {
+            case .otherNetwork: return .stopped("Wi-Fi or Ethernet connected during the retry.")
+            case .paused:
+                // Use the same local endpoints as Play. No second JIT attach.
+                checks += 1
+                if let interface = LocalDevVPN.companionInterface, let port = await respondingPort(),
+                   interface == LocalDevVPN.companionInterface, pausedNow, !Task.isCancelled {
+                    restartProgress = "Restarting Playport…"
+                    return .ready(port)
+                }
+                if checks == 3 { return .stopped("The phone didn’t answer through the local VPN.") }
+                try? await Task.sleep(for: .milliseconds(750))
+            default: break
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        if state == .waitingForLoop { return .stopped("The local VPN disconnected.") }
+        if state == .waitingForData { return .stopped("Cellular data stayed on.") }
+        return .stopped("The network didn’t settle in time.")
+    }
+
+    // On failure the old process restores data. On success restart.json
+    // carries the obligation even if iOS hadn't flushed UserDefaults yet.
+    func finishRestartPause() async -> Bool {
+        guard restartProgress != nil else { return true }
+        defer {
+            preparing = false
+            busy = false
+            restartProgress = nil
+        }
+        restartProgress = "Restoring cellular data…"
+        // A cancelled shortcut can return before the path update arrives.
+        try? await Task.sleep(for: .milliseconds(500))
+        await putBack("Restart finished.")
+        var gate = MadeiraShortcut.ResumeGate()
+        for _ in 0..<40 {
+            if gate.ready(active: UIApplication.shared.applicationState == .active,
+                          cellular: cellObserved && cellMonitor.currentPath.status == .satisfied,
+                          offlineChosen: false) {
+                if pending == .data { pending = nil }
+                return pending == nil
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        // A shortcut reply alone doesn't prove the phone is online.
+        if pending == nil { pending = .data }
+        return false
+    }
+
     func active() {
         guard coldStart, UIApplication.shared.applicationState == .active else { return }
         coldStart = false
+        if AppRestart.restoreCellular {
+            pending = MadeiraShortcut.RestartRetry.recovery(pending: pending, handedOff: true)
+            busy = true
+            preparing = true
+            restartProgress = "Restoring cellular data…"
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                let restored = await finishRestartPause()
+                AppRestart.shared.restartedOnCellular(restored: restored)
+            }
+            return
+        }
         // Let the monitors settle before reopening a potentially missing shortcut.
         Task {
             try? await Task.sleep(for: .seconds(1))
@@ -754,7 +897,17 @@ final class MadeiraJIT: ObservableObject {
 struct CellularLaunchPrompt: View {
     @ObservedObject private var flow = MadeiraJIT.shared
     var body: some View {
-        if flow.playing {
+        if let progress = flow.restartProgress {
+            ZStack {
+                Color.black.opacity(0.92).ignoresSafeArea()
+                VStack(spacing: 16) {
+                    ProgressView().tint(.white)
+                    Text(progress).font(.headline)
+                    Text("Return to Playport if prompted.").font(.subheadline)
+                }
+                .multilineTextAlignment(.center).foregroundStyle(.white).padding()
+            }
+        } else if flow.playing {
             ZStack {
                 Color.black.opacity(0.82).ignoresSafeArea()
                 ScrollView {
@@ -857,9 +1010,10 @@ struct MadeiraRows: View {
     }
 }
 
+// Opened from Settings › Setup check and from the setup checklist (SetupView.swift).
 // Keep a single sheet alive through both app switches and the network test.
 // Visiting an earlier page never erases the player's confirmations.
-private struct MadeiraGuide: View {
+struct MadeiraGuide: View {
     private typealias Step = MadeiraShortcut.Step
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var flow = MadeiraJIT.shared
@@ -874,7 +1028,10 @@ private struct MadeiraGuide: View {
     @State private var passed = false
     @State private var failed = false
     @State private var showHelp = false
-    @State private var advanced = false
+    @State private var advanced: Bool
+
+    /// `automatic` opens on the shortcut's steps instead of the overview.
+    init(automatic: Bool = false) { _advanced = State(initialValue: automatic) }
 
     private var page: Step {
         reviewing ?? (flow.enabled ? .test : MadeiraShortcut.step(added: added, loop: loop, edited: directLoop))

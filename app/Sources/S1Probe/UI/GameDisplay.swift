@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Combine
 import HostIOKit
+import PlayportKit
 import SwiftUI
 
 extension Display.Scaling {
@@ -42,11 +43,15 @@ final class GameDisplay: ObservableObject {
     @Published private var temporary = Display.Presentation()
     private func key(_ id: String) -> String { "duo.presentation." + id }
 
+    func defaultValue(for id: String?) -> Display.Presentation {
+        Display.Presentation(mode: id == WitcherDisplay.titleID ? .fit : .auto)
+    }
+
     func value(for id: String?) -> Display.Presentation {
         guard let id else { return temporary }
         guard let data = defaults.dictionary(forKey: key(id)),
               let raw = data["mode"] as? String, let mode = Display.Scaling(rawValue: raw) else {
-            return Display.Presentation()
+            return defaultValue(for: id)
         }
         return Display.Presentation(mode: mode, percent: data["zoom"] as? Int ?? 100,
                                     verticalPercent: data["height"] as? Int)
@@ -56,7 +61,7 @@ final class GameDisplay: ObservableObject {
         guard self.value(for: id) != value else { return }
         if let id {
             objectWillChange.send()
-            if value == Display.Presentation() {
+            if value == defaultValue(for: id) {
                 defaults.removeObject(forKey: key(id))
             } else {
                 let data: [String: Any] = ["mode": value.mode.rawValue, "zoom": value.percent,
@@ -77,10 +82,10 @@ struct GameDisplayRows: View {
 
     var body: some View {
         let value = store.value(for: titleID)
-        let changed = value != Display.Presentation()
+        let changed = value != store.defaultValue(for: titleID)
         PadRow(id: "opt:display", title: "Display mode", subtitle: "Adjust live with a three-finger tap in game",
                value: value.mode.label, accessory: .chevron, changed: changed, style: .plain,
-               reset: changed ? { store.save(Display.Presentation(), for: titleID) } : nil) {
+               reset: changed ? { store.save(store.defaultValue(for: titleID), for: titleID) } : nil) {
             PadModal.shared.picker(
                 title: "Display mode", context: context, note: "Auto checks the game for black borders. Fit shows the original frame.",
                 options: Display.Scaling.allCases.map { PadOption(id: $0.rawValue, label: $0.label, detail: $0.explanation) },

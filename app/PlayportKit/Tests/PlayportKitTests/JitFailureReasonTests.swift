@@ -3,6 +3,76 @@ import XCTest
 @testable import PlayportKit
 
 final class JitFailureReasonTests: XCTestCase {
+    private typealias Route = MadeiraShortcut.SetupRoute
+
+    func testCellularRetryOnlyBeforeRelaunchWasSent() {
+        for step: Int32 in -1...6 {
+            for path: MadeiraShortcut.LaunchPath in [.ordinary, .guided, .shortcut, .recovery] {
+                for continuing in [false, true] {
+                    for retried in [false, true] {
+                        for vpn: MadeiraShortcut.LoopStart in [.keep, .connect, .blocked] {
+                            let offered = MadeiraShortcut.RestartRetry.canOffer(
+                                step: step, continuing: continuing, retried: retried,
+                                path: path, vpn: vpn)
+                            let safe = [3, 4].contains(step) && !continuing && !retried
+                            XCTAssertEqual(offered, safe && path == .shortcut && vpn != .blocked)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testRestartCanRecoverDataWithoutChangingVPNOwnership() {
+        typealias Retry = MadeiraShortcut.RestartRetry
+        XCTAssertNil(Retry.recovery(pending: nil, handedOff: false))
+        XCTAssertEqual(Retry.recovery(pending: nil, handedOff: true), .data)
+        for plan: MadeiraShortcut.Restore in [.data, .disconnect, .previous, .dataThenStopLoop, .stopLoop] {
+            XCTAssertEqual(Retry.recovery(pending: plan, handedOff: true), plan)
+        }
+    }
+
+    func testRestartReportKeepsCodesWithoutTheMessage() {
+        typealias Retry = MadeiraShortcut.RestartRetry
+        XCTAssertEqual(Retry.failure(step: 3, line: "RemotePairing tunnel and RSD failed: [-7/54] private text [1/2]"),
+                       "step 3 [-7/54]")
+        XCTAssertEqual(Retry.failure(step: 4, line: "app service"), "step 4")
+        XCTAssertEqual(Retry.failure(step: -1, line: nil), "step -1")
+    }
+
+    func testRestartStopsOnCancellationOrMissingShortcutReply() {
+        typealias Retry = MadeiraShortcut.RestartRetry
+        XCTAssertNil(Retry.shortcutIssue(.success("private output")))
+        let issues = [MadeiraShortcut.Reply.cancelled, .failed, .timeout, .unavailable]
+            .compactMap { Retry.shortcutIssue($0) }
+        XCTAssertEqual(Set(issues).count, 4)
+    }
+
+    func testSetupSurvivesVPNRestartMaskingCellular() {
+        XCTAssertEqual(Route.choose(builtIn: true, hasPairing: true, pending: false,
+                                    cellular: true, wasCellular: false, wifiOrWired: false), .cellular)
+        XCTAssertEqual(Route.choose(builtIn: true, hasPairing: true, pending: false,
+                                    cellular: false, wasCellular: true, wifiOrWired: false), .cellular)
+        XCTAssertEqual(Route.choose(builtIn: true, hasPairing: true, pending: false,
+                                    cellular: false, wasCellular: true, wifiOrWired: true), .ordinary)
+    }
+
+    func testSetupKeepsUnpairedExternalAndOfflineFlows() {
+        XCTAssertEqual(Route.choose(builtIn: true, hasPairing: false, pending: false,
+                                    cellular: true, wasCellular: false, wifiOrWired: false), .ordinary)
+        XCTAssertEqual(Route.choose(builtIn: false, hasPairing: true, pending: false,
+                                    cellular: true, wasCellular: true, wifiOrWired: false), .ordinary)
+        XCTAssertEqual(Route.choose(builtIn: true, hasPairing: true, pending: false,
+                                    cellular: false, wasCellular: false, wifiOrWired: false), .ordinary)
+    }
+
+    func testRestoreWinsOverCellularRetry() {
+        for local in [true, false] {
+            XCTAssertEqual(Route.choose(builtIn: true, hasPairing: true, pending: true,
+                                        cellular: true, wasCellular: true, wifiOrWired: local), .restore)
+        }
+    }
+
     func testDataReappearingUnderControlCenterDoesNotLaunch() {
         var gate = MadeiraShortcut.ResumeGate()
         for _ in 0..<10 {

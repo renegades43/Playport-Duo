@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // First run (docs/design/2026-09-28-gamepad-ui/Setup.dc.html): "Let's get
-// you playing", four steps side by side (PlayportKit SetupChecklist): the
+// you playing", the steps side by side (PlayportKit SetupChecklist): the
 // pairing JIT uses (on iOS 27 made on this iPhone, JitSetup
 // and decision 0033; on iOS 26 a file chosen from Files, by touch); LocalDevVPN's
-// tunnel, which A turns on (LocalDevVPN.swift); Memory, the Increased Memory
+// tunnel, which A turns on (LocalDevVPN.swift); on iOS 27 the optional Madeira JIT
+// shortcut for cellular, whose A opens its guide (MadeiraJIT.swift); Memory, the Increased Memory
 // Limit entitlement in this copy's signature (MemoryLimit), whose A says how to
 // get a copy signed with it (`SetupRing.memoryHowTo`); and Accounts, optional,
 // whose A asks which store: Sign in to Steam (SignInView.swift), GOG's or Epic's sign-in page. A done step has a green tick.
@@ -13,7 +14,7 @@
 // check's first row afterwards. The ring moves along the steps with left and
 // right or LB and RB (the design's "RB Next"); A does the ringed step; Y (iOS
 // 26) says how a pairing file is made. A first run cannot leave until pairing
-// and LocalDevVPN are ready, and Memory and Steam are each on or put off with
+// and LocalDevVPN are ready, and cellular, Memory and Steam are each on or put off with
 // X (Not now).
 // Then a dimmed checklist says "You're all set": A/tap Continue leaves, B
 // dismisses only the overlay; B on the settled checklist leaves. Later visits
@@ -40,9 +41,11 @@ final class SetupState: ObservableObject {
     private static let startedKey = "setup.started"
     private static let steamSkippedKey = "setup.steamSkipped"
     private static let memorySkippedKey = "setup.memorySkipped"
+    private static let cellularSkippedKey = "setup.cellularSkipped"
     @Published private(set) var firstRun = false
     @Published private(set) var steamSkipped = UserDefaults.standard.bool(forKey: steamSkippedKey)
     @Published private(set) var memorySkipped = UserDefaults.standard.bool(forKey: memorySkippedKey)
+    @Published private(set) var cellularSkipped = UserDefaults.standard.bool(forKey: cellularSkippedKey)
     private var completionShown = false
 
     /// LocalDevVPN's tunnel; nil before the first read.
@@ -77,6 +80,8 @@ final class SetupState: ObservableObject {
                            pairsOnPhone: Self.pairsOnPhone, tunnelUp: tunnelUp, steamSignedIn: signedIn,
                            steamSkipped: steamSkipped, memoryEntitled: MemoryLimit.entitled,
                            memorySkipped: memorySkipped, jit: JitProvider.method)
+        f.cellularAutomatic = MadeiraJIT.shared.enabled
+        f.cellularSkipped = cellularSkipped
         switch GOGAccount.shared.state {
         case .unknown: f.gogSignedIn = nil
         case .signedIn: f.gogSignedIn = true
@@ -95,10 +100,17 @@ final class SetupState: ObservableObject {
     var inFirstRun: Bool { firstRun || preview != nil }
     var canLeave: Bool { SetupChecklist.canLeave(shown, firstRun: inFirstRun) }
 
-    /// X on the Memory or Steam step of a first run.
+    /// X on the cellular, Memory or Steam step of a first run.
     func skip(_ step: SetupStep) {
         guard SetupChecklist.offersNotNow(step, shown, firstRun: inFirstRun) else { return }
         switch step {
+        case .cellular:
+            if preview != nil {
+                preview?.cellularSkipped = true
+            } else {
+                cellularSkipped = true
+                UserDefaults.standard.set(true, forKey: Self.cellularSkippedKey)
+            }
         case .memory:
             if preview != nil {
                 preview?.memorySkipped = true
@@ -123,7 +135,7 @@ final class SetupState: ObservableObject {
     func showCompletionIfReady() {
         let nav = AppNavigation.shared
         guard inFirstRun, canLeave, !completionShown, nav.setup, !nav.signIn, !nav.settings,
-              !PadModal.shared.isUp else { return }
+              !PadModal.shared.isUp, !MadeiraJIT.shared.guidePresented else { return }
         completionShown = true
         Self.log("all set")
         PadModal.shared.setupComplete()
@@ -151,6 +163,7 @@ final class SetupState: ObservableObject {
         switch step {
         case .pairing: preview?.pairing = true
         case .vpn: preview?.tunnelUp = true
+        case .cellular: preview?.cellularAutomatic = true
         case .memory: preview?.memoryEntitled = true
         case .steam: preview?.steamSignedIn = true
         }
@@ -225,7 +238,7 @@ final class SetupState: ObservableObject {
 extension SetupStep {
     var item: String { "setup:step:" + rawValue }
 
-    var number: Int { (SetupStep.allCases.firstIndex(of: self) ?? 0) + 1 }
+    @MainActor var number: Int { (SetupChecklist.steps(SetupState.shared.shown).firstIndex(of: self) ?? 0) + 1 }
 }
 
 struct SetupView: View {
@@ -234,6 +247,7 @@ struct SetupView: View {
     @ObservedObject private var builtIn = BuiltInJitStatus.shared
     @ObservedObject private var router = PadRouter.shared
     @ObservedObject private var modal = PadModal.shared
+    @ObservedObject private var madeira = MadeiraJIT.shared
     @EnvironmentObject private var model: SteamAccountModel
     @ObservedObject private var gog = GOGAccount.shared
     @ObservedObject private var epic = EpicAccount.shared
@@ -258,6 +272,13 @@ struct SetupView: View {
         .onDisappear {
             state.stopFollowing()
             state.message = nil
+        }
+        .sheet(isPresented: $madeira.guidePresented, onDismiss: { state.showCompletionIfReady() }) {
+            // Duo Loop starts on the guide's first page, which offers the simpler LocalDevVPN route.
+            MadeiraGuide(automatic: !madeira.enabled && !LocalDevVPN.usesLoop)
+                .preferredColorScheme(.dark)
+                .interactiveDismissDisabled(madeira.busy)
+                .onOpenURL { madeira.received($0) }
         }
         .onChange(of: SetupChecklist.complete(f)) { _, _ in state.showCompletionIfReady() }
         .onChange(of: modal.isUp) { _, up in if !up { state.showCompletionIfReady() } }
@@ -332,13 +353,27 @@ struct SetupView: View {
                 }
             }
             .padding(.top, 24).padding(.bottom, 16)
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(SetupChecklist.items(f), id: \.step) { item in
-                    card(item)
+            let items = SetupChecklist.items(f)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(items, id: \.step) { item in
+                            card(item)
+                                .containerRelativeFrame(.horizontal) { w, _ in
+                                    max(150, (w - 12 - 12 * CGFloat(items.count - 1)) / CGFloat(items.count))
+                                }
+                        }
+                    }
+                    // The cards as tall as the tallest, 190 pt at least (Setup.dc.html: 176, with room for the button).
+                    .fixedSize(horizontal: false, vertical: true)
+                    // Room for the ring, which draws outside each card.
+                    .padding(6)
+                }
+                .padding(-6)
+                .onChange(of: focus.focused, initial: true) { _, id in
+                    if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } }
                 }
             }
-            // The cards as tall as the tallest, 190 pt at least (Setup.dc.html: 176, with room for the button).
-            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .foregroundStyle(PP.text)
@@ -402,6 +437,10 @@ struct SetupView: View {
                 if outcome == .connected, BuiltInJitStatus.shared.pairingFile { BuiltInJitStatus.shared.check() }
                 SetupState.shared.readTunnel()
             }
+        case .cellular:
+            guard !madeira.busy, !builtIn.busy, !TitleLaunch.shared.running else { return }
+            madeira.resetGuide()
+            madeira.guidePresented = true
         case .memory:
             SetupRing.memoryHowTo()
         case .steam:
@@ -422,7 +461,7 @@ struct SetupView: View {
     }
 
     /// The footer (Setup.dc.html): A the ringed step, RB the next, Y how a pairing
-    /// file is made (iOS 26), X Not now (Memory, Steam), B out.
+    /// file is made (iOS 26), X Not now (cellular, Memory, Steam), B out.
     static func hints() -> [PadHint] {
         var h: [PadHint] = []
         let focus = PadFocus.shared
@@ -476,7 +515,7 @@ enum SetupRing {
     static var ringed: SetupStep? { SetupStep.allCases.first { $0.item == PadFocus.shared.focused } }
 
     private static func step(_ by: Int) {
-        let all = SetupStep.allCases
+        let all = SetupChecklist.steps(SetupState.shared.shown)
         let at = all.firstIndex { $0.item == PadFocus.shared.focused } ?? 0
         let next = min(max(at + by, 0), all.count - 1)
         PadFocus.shared.ring(all[next].item)

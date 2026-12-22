@@ -12,7 +12,7 @@ import UIKit
 @MainActor
 final class JitSetup: ObservableObject {
     static let shared = JitSetup()
-    enum Phase { case preparing, pairing, vpn, connectingVPN, checking, failed, ready, cancelled }
+    enum Phase { case preparing, pairing, vpn, connectingVPN, checking, cellular, testingCellular, cellularPassed, failed, ready, cancelled }
     @Published private(set) var presented = false
     @Published private(set) var phase = Phase.preparing
     @Published private(set) var message = "Preparing game debugging…"
@@ -27,6 +27,8 @@ final class JitSetup: ObservableObject {
     private var dismissing = false
     private var replacementConflict = false
     private var retries = 0
+    private var cellularTask: Task<Void, Never>?
+    private var wasCellular = false
     private var retryTask: Task<Void, Never>?
     @Published private(set) var offersRestart = false
 
@@ -55,7 +57,7 @@ final class JitSetup: ObservableObject {
         }
     }
 
-    func begin(repair: Bool = false) {
+    func begin(repair: Bool = false, wasCellular: Bool = false) {
         guard !presented, !visible, !dismissing, !TitleLaunch.shared.running, !TitleLaunch.shared.spent else { return }
         replacementConflict = false
         preparation?.cancel()
@@ -65,6 +67,7 @@ final class JitSetup: ObservableObject {
         retries = 0
         offersRestart = false
         self.repair = repair
+        self.wasCellular = wasCellular
         original = nil
         candidate = nil
         visible = false
@@ -99,6 +102,8 @@ final class JitSetup: ObservableObject {
                     do { original = try BuiltInJit.storedPairingData() }
                     catch { fail("The Keychain could not be read. Unlock this iPhone and try again. Your pairing was not replaced."); return }
                 }
+                // Try the saved pairing before opening iOS pairing again.
+                if original != nil, repair, candidate == nil, offerCellularCheck() { return }
                 if candidate == nil && (original == nil || repair) {
                     phase = .pairing
                     message = "Pair this iPhone"
@@ -115,6 +120,7 @@ final class JitSetup: ObservableObject {
                 }
             }
         case .vpn:
+            if offerCellularCheck() { return }
             if LocalDevVPN.tunnelUp { checkReadiness(); return }
             connectVPN(restart: false)
         case .ready: finishPresentation()
@@ -123,7 +129,8 @@ final class JitSetup: ObservableObject {
     }
 
     func restartVPN() {
-        guard phase == .failed, presented, offersRestart else { return }
+        guard phase == .failed || phase == .cellular, presented, offersRestart else { return }
+        wasCellular = wasCellular || MadeiraJIT.shared.setupRoute(candidate: candidate != nil) == .cellular
         retries = 0
         connectVPN(restart: true)
     }
@@ -168,6 +175,7 @@ final class JitSetup: ObservableObject {
         BuiltInJitStatus.shared.check(pairingFile: candidate, cancelled: cancellation) { status in
             guard id == self.generation, self.presented else { return }
             guard status == "ready" else {
+                if JitConnection.connectionFailed(status), self.offerCellularCheck() { return }
                 let routed = LocalDevVPN.tunnelUp
                 if let seconds = JitConnection.retryDelay(status: status, retries: self.retries, routed: routed) {
                     self.retries += 1
@@ -187,30 +195,94 @@ final class JitSetup: ObservableObject {
                         + " Tap Continue to try again.")
                 return
             }
-            do {
-                if let data = self.candidate {
-                    try BuiltInJit.commitGeneratedPairing(data, replacing: self.original)
-                    BuiltInJitStatus.shared.generatedPairingCommitted()
-                    OnDevicePairing.shared.discardCredentials()
-                    self.candidate = nil
-                    BuiltInJitStatus.log("on-device setup: verified pairing committed to Keychain")
-                }
-            } catch {
-                if case BuiltInJit.Failure.helper(let why) = error, why.contains("changed during setup") {
-                    self.replacementConflict = true
-                    self.candidate = nil
-                    self.repair = false
-                    OnDevicePairing.shared.discardCredentials()
-                    self.fail("Another pairing was saved during setup. Tap Continue to use it; it was not replaced.")
-                } else {
-                    self.fail("The pairing could not be saved. Your existing pairing was not replaced.")
-                }
-                return
-            }
+            guard self.commitVerifiedPairing() else { return }
             self.phase = .ready
             self.message = "Ready"
             // Never launch/dismiss over system Settings or another app.
             if UIApplication.shared.applicationState == .active { self.finishPresentation() }
+        }
+    }
+
+    private func commitVerifiedPairing() -> Bool {
+        do {
+            if let data = self.candidate {
+                try BuiltInJit.commitGeneratedPairing(data, replacing: self.original)
+                BuiltInJitStatus.shared.generatedPairingCommitted()
+                OnDevicePairing.shared.discardCredentials()
+                self.candidate = nil
+                BuiltInJitStatus.log("on-device setup: verified pairing committed to Keychain")
+            }
+        } catch {
+            if case BuiltInJit.Failure.helper(let why) = error, why.contains("changed during setup") {
+                self.replacementConflict = true
+                self.candidate = nil
+                self.repair = false
+                OnDevicePairing.shared.discardCredentials()
+                self.fail("Another pairing was saved during setup. Tap Continue to use it; it was not replaced.")
+            } else {
+                self.fail("The pairing could not be saved. Your existing pairing was not replaced.")
+            }
+            return false
+        }
+        return true
+    }
+
+    /// Keep the check in the current sheet. Presenting the Madeira guide over
+    /// this sheet can lose the prompt when returning from the VPN app.
+    private func offerCellularCheck() -> Bool {
+        let flow = MadeiraJIT.shared
+        switch flow.setupRoute(candidate: candidate != nil, wasCellular: wasCellular) {
+        case .ordinary: return false
+        case .restore:
+            offersRestart = false
+            fail("Restore your connection in Settings → Setup check → Madeira JIT before checking again.")
+        case .cellular:
+            wasCellular = true
+            offersRestart = LocalDevVPN.companionRoute
+            phase = .cellular
+            message = candidate == nil
+                ? "Test your saved pairing first. Leave Cellular Data on until prompted. No shortcut or game launch is needed."
+                : "Test the new pairing with Cellular Data on. Playport will ask you when to pause data. Your pairing is saved only after the test passes."
+        }
+        return true
+    }
+
+    var canPairAgain: Bool { repair && original != nil && candidate == nil }
+
+    func pairAgain() {
+        guard presented, phase == .cellular, canPairAgain else { return }
+        guard MadeiraJIT.shared.wifi, MadeiraJIT.shared.setupRoute() == .ordinary else {
+            message = "Connect to Wi-Fi before pairing again, then tap Pair again. You can test your saved pairing on cellular now."
+            return
+        }
+        phase = .preparing
+        advance()
+    }
+
+    func testCellular() {
+        let flow = MadeiraJIT.shared
+        guard presented, phase == .cellular, !flow.busy, cellularTask == nil else { return }
+        let id = generation
+        phase = .testingCellular
+        cellularTask = Task {
+            defer { if generation == id { cellularTask = nil } }
+            guard presented, generation == id, !Task.isCancelled else { return }
+            let passed = await flow.testForSetup(pairingFile: candidate)
+            guard presented, generation == id, !Task.isCancelled else { return }
+            if passed {
+                guard commitVerifiedPairing() else {
+                    BuiltInJitStatus.shared.invalidateReadiness()
+                    message += " Turn Cellular Data back on."
+                    return
+                }
+                // A diagnostic must never hand an offline session to a waiting Play.
+                phase = .cellularPassed
+                message = "JIT check passed. Turn Cellular Data back on, close Control Center and tap Done. Then tap Play with data on."
+            } else {
+                phase = .cellular
+                offersRestart = LocalDevVPN.companionRoute
+                message = flow.manualResult.isEmpty ? "Restore Cellular Data and try again." : flow.manualResult
+            }
         }
     }
 
@@ -238,6 +310,12 @@ final class JitSetup: ObservableObject {
     private func fail(_ text: String) { phase = .failed; message = text }
 
     func cancel() {
+        if phase == .testingCellular {
+            MadeiraJIT.shared.cancelManual()
+            cellularTask?.cancel()
+            cellularTask = nil
+            BuiltInJitStatus.shared.invalidateReadiness()
+        }
         retryTask?.cancel()
         retryTask = nil
         preparation?.cancel()
@@ -272,6 +350,7 @@ final class JitSetup: ObservableObject {
 
 struct JitSetupSheet: View {
     @ObservedObject private var setup = JitSetup.shared
+    @ObservedObject private var flow = MadeiraJIT.shared
     @ObservedObject private var pairing = OnDevicePairing.shared
     var body: some View {
         NavigationStack {
@@ -297,6 +376,25 @@ struct JitSetupSheet: View {
                         Text(pairing.status)
                         Text("Playport finishes setup by itself when you come back.")
                             .font(.footnote).foregroundStyle(.secondary)
+                    } else if setup.phase == .testingCellular {
+                        ProgressView()
+                        Text(flow.message)
+                        Text("Keep the VPN connected. Turn Cellular Data back on after the test or if you cancel.")
+                        Button("Stop test") { flow.cancelManual() }.disabled(!flow.manualTesting)
+                    } else if setup.phase == .cellular {
+                        Text(setup.message)
+                        Button("Test with Control Center") { setup.testCellular() }
+                            .buttonStyle(.borderedProminent).controlSize(.large)
+                        if setup.offersRestart {
+                            Button("Restart " + LocalDevVPN.name) { setup.restartVPN() }
+                                .buttonStyle(.bordered)
+                        }
+                        if setup.canPairAgain {
+                            Button("Pair again on Wi-Fi") { setup.pairAgain() }.buttonStyle(.bordered)
+                        }
+                    } else if setup.phase == .cellularPassed {
+                        Text(setup.message)
+                        Button("Done") { setup.cancel() }.buttonStyle(.borderedProminent)
                     } else {
                         if setup.phase != .failed { ProgressView() }
                         Text(setup.message)
