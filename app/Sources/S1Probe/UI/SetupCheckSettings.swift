@@ -6,8 +6,8 @@
 // Playport turns on (LocalDevVPN.swift); and the memory iOS lets Playport use
 // (MemoryLimit), with the JIT memory a Play gets from it; Steam, optional. Its
 // first row opens the first-run checklist (SetupView.swift), which shows the
-// pairing, LocalDevVPN, Increased Memory Limit and Steam (PlayportKit
-// SetupChecklist) as four steps.
+// pairing, LocalDevVPN, the cellular shortcut, Increased Memory Limit and
+// Steam (PlayportKit SetupChecklist) as steps.
 //
 // The JIT method row picks where JIT comes from (JitMethodPicker, decision
 // 0051). With StikDebug or another app, the built-in helper's rows give way
@@ -43,7 +43,7 @@ struct SetupCheckSettings: View {
         SettingsNote(text: "What a game needs from this phone. Playport checks it again by itself before every game.")
         PadRow(id: "set:setup:checklist", title: "Setup checklist",
                subtitle: "The steps a first run shows",
-               value: "\(SetupChecklist.doneCount(state.facts)) of \(SetupStep.allCases.count) done", accessory: .chevron,
+               value: "\(SetupChecklist.doneCount(state.facts)) of \(SetupChecklist.steps(state.facts).count) done", accessory: .chevron,
                hint: "Open") {
             AppNavigation.shared.openSetup()
         }

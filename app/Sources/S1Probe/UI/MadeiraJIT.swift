@@ -1010,9 +1010,10 @@ struct MadeiraRows: View {
     }
 }
 
+// Opened from Settings › Setup check and from the setup checklist (SetupView.swift).
 // Keep a single sheet alive through both app switches and the network test.
 // Visiting an earlier page never erases the player's confirmations.
-private struct MadeiraGuide: View {
+struct MadeiraGuide: View {
     private typealias Step = MadeiraShortcut.Step
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var flow = MadeiraJIT.shared
@@ -1027,7 +1028,10 @@ private struct MadeiraGuide: View {
     @State private var passed = false
     @State private var failed = false
     @State private var showHelp = false
-    @State private var advanced = false
+    @State private var advanced: Bool
+
+    /// `automatic` opens on the shortcut's steps instead of the overview.
+    init(automatic: Bool = false) { _advanced = State(initialValue: automatic) }
 
     private var page: Step {
         reviewing ?? (flow.enabled ? .test : MadeiraShortcut.step(added: added, loop: loop, edited: directLoop))
