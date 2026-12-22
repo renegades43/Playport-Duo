@@ -28,6 +28,9 @@ public struct WitcherDisplay: Sendable {
     private enum Failure: Error { case unsafeFile, invalidText, pendingRecovery }
 
     private func read(_ url: URL) throws -> Data {
+        // A URL keeps the file kind and size it read before the play.
+        var url = url
+        url.removeAllCachedResourceValues()
         let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
         guard info.isRegularFile == true, info.isSymbolicLink != true,
               try url.deletingLastPathComponent().resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true
