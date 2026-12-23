@@ -1,7 +1,8 @@
 # 0191: Move & aim, and a title's own touch buttons
 
 **Status:** accepted, 2026-12-22, by the owner, who asked for BALL x PIT to play by touch with nothing
-to set up first. Built and tested on the host only; no phone run yet. Amends
+to set up first. Test build 8 opened BALL x PIT on these controls on an iPhone Duo's inner screen;
+no play is reported yet. Amends
 [0171](0171-on-screen-controls-input-mapping-and-gyro.md) (a fourth preset) and
 [0074](0074-per-title-compatibility-defaults.md) (an entry may carry `layouts`).
 
@@ -26,6 +27,8 @@ player should not have to.
   the preset. The editor's Reset goes back to the title's. An unusable one fails PlayportKit's tests.
 - **BALL x PIT** starts on Move & aim with pause (Esc), + and − (speed) and Auto (F), each held while
   the finger is: the game does Auto's toggling.
+- **Its buttons keep 40 pt from the sides and 20 pt from the top.** The Duo's inner screen has no side
+  safe area, so build 8's sat in its rounded corner and at its edge. Auto mirrors the stick.
 - **A touch's times are UIKit's own** (`UITouch.timestamp`). The three-finger tap may hold a lift back
   until it fails, and a late lift would make a short tap a long one.
 

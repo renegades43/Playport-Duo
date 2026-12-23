@@ -442,7 +442,8 @@ public struct ControlLayout: Codable, Equatable, Sendable {
     ///   button held while it is down, and stays there when it lifts.
     /// - The W A S D stick floats in a zone in the lower left corner, larger than the other
     ///   layouts' since a tap in it still clicks (TouchControls).
-    /// - The touch keyboard's key in the top left corner, pause (Esc) in the top right.
+    /// - The touch keyboard's key in the top left corner, pause (Esc) in the top right, both clear of a
+    ///   rounded corner: an iPhone Duo's inner screen has no safe area at its sides to keep them off it.
     public static func moveAim() -> ControlLayout {
         ControlLayout(controls: [
             Control(id: "pointer", kind: .pointer, actions: [.mouse(.left)], label: "Aim", anchor: .center, x: 0, y: 0,
@@ -450,9 +451,9 @@ public struct ControlLayout: Codable, Equatable, Sendable {
             Control(id: "move", kind: .stick, actions: [.key(0x57, []), .key(0x53, []), .key(0x41, []), .key(0x44, [])],
                     label: "Move", anchor: .bottomLeading, x: 96, y: -84, width: 104, height: 104,
                     floatingZone: ControlZone(anchor: .bottomLeading, width: 240, height: 210)),
-            Control(id: "keyboard", actions: [.playport(.keyboard)], label: "⌨", anchor: .topLeading, x: 28, y: 22,
+            Control(id: "keyboard", actions: [.playport(.keyboard)], label: "⌨", anchor: .topLeading, x: 64, y: 36,
                     width: 44, height: 30),
-            Control(id: "pause", actions: [.key(0x1B, [])], label: "❚❚", anchor: .topTrailing, x: -28, y: 22, width: 44, height: 30),
+            Control(id: "pause", actions: [.key(0x1B, [])], label: "❚❚", anchor: .topTrailing, x: -64, y: 36, width: 44, height: 30),
         ])
     }
 }

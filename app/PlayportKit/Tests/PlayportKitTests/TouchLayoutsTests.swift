@@ -67,7 +67,7 @@ final class TouchLayoutsTests: XCTestCase {
         }
         // And a foldable's: the inner screen, half of it, and the cover (WindowLayoutTests' sizes).
         let foldable = [("inner", 951.0, 669.0), ("half", 469, 669), ("cover", 610, 426)]
-            .map { (name: $0.0, width: $0.1, height: $0.2, insets: ControlInsets(bottom: 21)) }
+            .map { (name: $0.0, width: $0.1, height: $0.2, insets: ControlInsets(bottom: 34)) }
         for s in ControlLayoutTests.screens + foldable {
             for (name, layout) in [("Keyboard & mouse", ControlLayout.keyboardMouse()), ("Point & click", .pointClick()),
                                    ("Move & aim", .moveAim()), ("BALL x PIT", ballXPit)] {
@@ -89,6 +89,13 @@ final class TouchLayoutsTests: XCTestCase {
                     default:
                         XCTAssertTrue(inside(t.frame, area), "\(what): \(t.id) \(t.frame) is outside \(area)")
                         fixed.append(t)
+                    }
+                }
+                // Off the edge a thumb has to stretch to, and out of an iPhone Duo's rounded corners.
+                if layout.control("move")?.label == "Move", layout.control("pause") != nil {
+                    for t in fixed {
+                        XCTAssertGreaterThanOrEqual(min(t.frame.x, s.width - t.frame.x - t.frame.width), 40, "\(what): \(t.id) is at the side")
+                        XCTAssertGreaterThanOrEqual(t.frame.y, 20, "\(what): \(t.id) is at the top")
                     }
                 }
                 for (i, t) in fixed.enumerated() {
