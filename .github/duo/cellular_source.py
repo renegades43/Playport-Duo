@@ -7,30 +7,31 @@ import tarfile
 
 from assemble import BUNDLE, URL, digest, listing, require
 
-TAG = "duo-test-0.5.14.2-b6"
-REVISION = "cbec7e5fed7ad6c755214071640816cb3e009840"
-IPA = "Playport-Duo-0.5.14.2-Cellular-b6.ipa"
+TAG = "duo-test-0.5.15.1-b7"
+REVISION = "5ac08f3e12feae684ce4e967e9f0a4733396e820"
+IPA = "Playport-Duo-0.5.15.1-Cellular-b7.ipa"
 SOURCE = "Playport-Duo-source.tar.gz"
-HASH = "febc41d2395d405a264958946169614fd53e561054e38f1dff2dbcafeae4ca20"
-SOURCE_HASH = "b3332afe8554d78166cd55e691b64764a019d725de5fd6be1b18d267f71a7aca"
+HASH = "7bedcd45bc3c7f7d716adb7d882dc5dd5bcf570e03ccaf82c57386a93f83e369"
+SOURCE_HASH = "1815e983d8fd6f8770347c0ea706dd792c6eceb5e674094cfe56d0811c9cbe6d"
 FEED = "https://raw.githubusercontent.com/renegades43/Playport-Duo/feather-test/source.json"
-NOTES = ("Cellular JIT test · 0.5.14.2 build 6. New: the setup checklist covers what JIT needs on Wi-Fi and cellular, "
-         "and on iOS 27 it has an optional step for the Madeira JIT shortcut. The Witcher 3 (DX11) now runs at 540p with "
-         "a 30 fps limit, and restores its saved display settings when you quit. Neither has been tested on a phone yet. "
+NOTES = ("Cellular JIT test · 0.5.15.1 build 7. New: a fix for BALL x PIT crashing while it loads. It changes how "
+         "games pause their own threads, so also check that Unity games don’t freeze. In DirectX 9 to 11 games, objects "
+         "are left out for a moment while their shader compiles, instead of freezing the picture, so some may appear late "
+         "the first time you see them. The Witcher 3 (DX11) runs at 720p. Not tested on a phone yet. "
          "From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. "
          "Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular "
          "Data in Control Center. Report a problem includes the error codes of the latest restart.")
 
 def feed(ipa):
     require(digest(ipa) == HASH, "Wrong cellular IPA")
-    source = listing(ipa, "0.5.14.2", REVISION)
+    source = listing(ipa, "0.5.15.1", REVISION)
     app = source["apps"][0]
     item = app["versions"][0]
-    require(item["buildVersion"] == "6" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
+    require(item["buildVersion"] == "7" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
     source.update(name="Playport Duo Test", identifier=BUNDLE + ".source.test",
                   website=f"{URL}/releases/tag/{TAG}")
     download = f"{URL}/releases/download/{TAG}/{IPA}"
-    item.update(downloadURL=download, date="2026-12-22T21:19:59Z", localizedDescription=NOTES)
+    item.update(downloadURL=download, date="2026-12-23T06:02:12Z", localizedDescription=NOTES)
     app.update(name="Playport Duo Test", versionDate=item["date"], downloadURL=download,
                buildVersion=item["buildVersion"], versionDescription=NOTES,
                localizedDescription="Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. " + NOTES)

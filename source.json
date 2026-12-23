@@ -1,36 +1,36 @@
 {
   "name": "Playport Duo Test",
   "identifier": "io.github.renegades43.playportduo.source.test",
-  "website": "https://github.com/renegades43/Playport-Duo/releases/tag/duo-test-0.5.14.2-b6",
-  "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/cbec7e5fed7ad6c755214071640816cb3e009840/app/Icon/AppIcon.png",
+  "website": "https://github.com/renegades43/Playport-Duo/releases/tag/duo-test-0.5.15.1-b7",
+  "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/5ac08f3e12feae684ce4e967e9f0a4733396e820/app/Icon/AppIcon.png",
   "apps": [
     {
       "name": "Playport Duo Test",
       "bundleIdentifier": "io.github.renegades43.playportduo",
       "developerName": "Playport contributors & renegades43",
-      "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/cbec7e5fed7ad6c755214071640816cb3e009840/app/Icon/AppIcon.png",
+      "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/5ac08f3e12feae684ce4e967e9f0a4733396e820/app/Icon/AppIcon.png",
       "subtitle": "PC games on iPhone and Duo",
       "tintColor": "F5B544",
-      "localizedDescription": "Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. Cellular JIT test · 0.5.14.2 build 6. New: the setup checklist covers what JIT needs on Wi-Fi and cellular, and on iOS 27 it has an optional step for the Madeira JIT shortcut. The Witcher 3 (DX11) now runs at 540p with a 30 fps limit, and restores its saved display settings when you quit. Neither has been tested on a phone yet. From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart.",
+      "localizedDescription": "Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. Cellular JIT test · 0.5.15.1 build 7. New: a fix for BALL x PIT crashing while it loads. It changes how games pause their own threads, so also check that Unity games don’t freeze. In DirectX 9 to 11 games, objects are left out for a moment while their shader compiles, instead of freezing the picture, so some may appear late the first time you see them. The Witcher 3 (DX11) runs at 720p. Not tested on a phone yet. From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart.",
       "versions": [
         {
-          "version": "0.5.14.2",
-          "date": "2026-12-22T21:19:59Z",
-          "size": 400147303,
-          "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.14.2-b6/Playport-Duo-0.5.14.2-Cellular-b6.ipa",
-          "buildVersion": "6",
+          "version": "0.5.15.1",
+          "date": "2026-12-23T06:02:12Z",
+          "size": 400170367,
+          "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.15.1-b7/Playport-Duo-0.5.15.1-Cellular-b7.ipa",
+          "buildVersion": "7",
           "minOSVersion": "26.0",
-          "localizedDescription": "Cellular JIT test · 0.5.14.2 build 6. New: the setup checklist covers what JIT needs on Wi-Fi and cellular, and on iOS 27 it has an optional step for the Madeira JIT shortcut. The Witcher 3 (DX11) now runs at 540p with a 30 fps limit, and restores its saved display settings when you quit. Neither has been tested on a phone yet. From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart."
+          "localizedDescription": "Cellular JIT test · 0.5.15.1 build 7. New: a fix for BALL x PIT crashing while it loads. It changes how games pause their own threads, so also check that Unity games don’t freeze. In DirectX 9 to 11 games, objects are left out for a moment while their shader compiles, instead of freezing the picture, so some may appear late the first time you see them. The Witcher 3 (DX11) runs at 720p. Not tested on a phone yet. From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart."
         }
       ],
-      "version": "0.5.14.2",
-      "versionDate": "2026-12-22T21:19:59Z",
-      "size": 400147303,
-      "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.14.2-b6/Playport-Duo-0.5.14.2-Cellular-b6.ipa",
-      "versionDescription": "Cellular JIT test · 0.5.14.2 build 6. New: the setup checklist covers what JIT needs on Wi-Fi and cellular, and on iOS 27 it has an optional step for the Madeira JIT shortcut. The Witcher 3 (DX11) now runs at 540p with a 30 fps limit, and restores its saved display settings when you quit. Neither has been tested on a phone yet. From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart.",
+      "version": "0.5.15.1",
+      "versionDate": "2026-12-23T06:02:12Z",
+      "size": 400170367,
+      "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.15.1-b7/Playport-Duo-0.5.15.1-Cellular-b7.ipa",
+      "versionDescription": "Cellular JIT test · 0.5.15.1 build 7. New: a fix for BALL x PIT crashing while it loads. It changes how games pause their own threads, so also check that Unity games don’t freeze. In DirectX 9 to 11 games, objects are left out for a moment while their shader compiles, instead of freezing the picture, so some may appear late the first time you see them. The Witcher 3 (DX11) runs at 720p. Not tested on a phone yet. From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart.",
       "screenshotURLs": [],
       "appPermissions": {},
-      "buildVersion": "6"
+      "buildVersion": "7"
     }
   ],
   "news": []
