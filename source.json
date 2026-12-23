@@ -1,36 +1,36 @@
 {
   "name": "Playport Duo Test",
   "identifier": "io.github.renegades43.playportduo.source.test",
-  "website": "https://github.com/renegades43/Playport-Duo/releases/tag/duo-test-0.5.15.2-b8",
-  "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/abd6220121be7c20b6db4e1fd9dafe72ad779f31/app/Icon/AppIcon.png",
+  "website": "https://github.com/renegades43/Playport-Duo/releases/tag/duo-test-0.5.15.4-b10",
+  "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/130cbf089742edcea53585dd107362db44341690/app/Icon/AppIcon.png",
   "apps": [
     {
       "name": "Playport Duo Test",
       "bundleIdentifier": "io.github.renegades43.playportduo",
       "developerName": "Playport contributors & renegades43",
-      "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/abd6220121be7c20b6db4e1fd9dafe72ad779f31/app/Icon/AppIcon.png",
+      "iconURL": "https://raw.githubusercontent.com/renegades43/Playport-Duo/130cbf089742edcea53585dd107362db44341690/app/Icon/AppIcon.png",
       "subtitle": "PC games on iPhone and Duo",
       "tintColor": "F5B544",
-      "localizedDescription": "Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. Touch controls test · 0.5.15.2 build 8. New: BALL x PIT has its own touch controls, with nothing to set up. Hold the phone sideways. Your left thumb moves, touching anywhere else aims and shoots there, and a tap picks menus and upgrades. Auto switches auto-fire, + and − change the speed. If you already chose controls for this game, tap with three fingers, then Controls, then Aim. Other games can use the same layout, Move & aim. Not tested on a phone yet. From build 7: a fix for BALL x PIT crashing while it loads. It changes how games pause their own threads, so also check that Unity games don’t freeze. In DirectX 9 to 11 games, objects are left out for a moment while their shader compiles, so some may appear late the first time you see them. The Witcher 3 (DX11) runs at 720p. From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart.",
+      "localizedDescription": "Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. Touch controls test · 0.5.15.4 build 10. New in BALL x PIT: Auto, +, − and pause sit in one column, in from the edge. A finger near the bottom of the screen aims up the field instead of flat to the side. The first tap on an upgrade shows its stats and a second tap picks it, so every menu in this game takes two taps. Aiming no longer shoots by itself: turn Auto on. If you saved your own controls for this game, reset them to get the new buttons. New for The Witcher 3: a fix for the short pause about every 30 seconds. Not tested on a phone yet. From build 7: a fix for BALL x PIT crashing while it loads. In DirectX 9 to 11 games, objects are left out for a moment while their shader compiles, so some may appear late the first time you see them. The Witcher 3 (DX11) runs at 720p. From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart.",
       "versions": [
         {
-          "version": "0.5.15.2",
-          "date": "2026-12-23T07:47:32Z",
-          "size": 400175199,
-          "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.15.2-b8/Playport-Duo-0.5.15.2-Touch-b8.ipa",
-          "buildVersion": "8",
+          "version": "0.5.15.4",
+          "date": "2026-12-23T19:02:30Z",
+          "size": 400177626,
+          "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.15.4-b10/Playport-Duo-0.5.15.4-Touch-b10.ipa",
+          "buildVersion": "10",
           "minOSVersion": "26.0",
-          "localizedDescription": "Touch controls test · 0.5.15.2 build 8. New: BALL x PIT has its own touch controls, with nothing to set up. Hold the phone sideways. Your left thumb moves, touching anywhere else aims and shoots there, and a tap picks menus and upgrades. Auto switches auto-fire, + and − change the speed. If you already chose controls for this game, tap with three fingers, then Controls, then Aim. Other games can use the same layout, Move & aim. Not tested on a phone yet. From build 7: a fix for BALL x PIT crashing while it loads. It changes how games pause their own threads, so also check that Unity games don’t freeze. In DirectX 9 to 11 games, objects are left out for a moment while their shader compiles, so some may appear late the first time you see them. The Witcher 3 (DX11) runs at 720p. From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart."
+          "localizedDescription": "Touch controls test · 0.5.15.4 build 10. New in BALL x PIT: Auto, +, − and pause sit in one column, in from the edge. A finger near the bottom of the screen aims up the field instead of flat to the side. The first tap on an upgrade shows its stats and a second tap picks it, so every menu in this game takes two taps. Aiming no longer shoots by itself: turn Auto on. If you saved your own controls for this game, reset them to get the new buttons. New for The Witcher 3: a fix for the short pause about every 30 seconds. Not tested on a phone yet. From build 7: a fix for BALL x PIT crashing while it loads. In DirectX 9 to 11 games, objects are left out for a moment while their shader compiles, so some may appear late the first time you see them. The Witcher 3 (DX11) runs at 720p. From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart."
         }
       ],
-      "version": "0.5.15.2",
-      "versionDate": "2026-12-23T07:47:32Z",
-      "size": 400175199,
-      "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.15.2-b8/Playport-Duo-0.5.15.2-Touch-b8.ipa",
-      "versionDescription": "Touch controls test · 0.5.15.2 build 8. New: BALL x PIT has its own touch controls, with nothing to set up. Hold the phone sideways. Your left thumb moves, touching anywhere else aims and shoots there, and a tap picks menus and upgrades. Auto switches auto-fire, + and − change the speed. If you already chose controls for this game, tap with three fingers, then Controls, then Aim. Other games can use the same layout, Move & aim. Not tested on a phone yet. From build 7: a fix for BALL x PIT crashing while it loads. It changes how games pause their own threads, so also check that Unity games don’t freeze. In DirectX 9 to 11 games, objects are left out for a moment while their shader compiles, so some may appear late the first time you see them. The Witcher 3 (DX11) runs at 720p. From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart.",
+      "version": "0.5.15.4",
+      "versionDate": "2026-12-23T19:02:30Z",
+      "size": 400177626,
+      "downloadURL": "https://github.com/renegades43/Playport-Duo/releases/download/duo-test-0.5.15.4-b10/Playport-Duo-0.5.15.4-Touch-b10.ipa",
+      "versionDescription": "Touch controls test · 0.5.15.4 build 10. New in BALL x PIT: Auto, +, − and pause sit in one column, in from the edge. A finger near the bottom of the screen aims up the field instead of flat to the side. The first tap on an upgrade shows its stats and a second tap picks it, so every menu in this game takes two taps. Aiming no longer shoots by itself: turn Auto on. If you saved your own controls for this game, reset them to get the new buttons. New for The Witcher 3: a fix for the short pause about every 30 seconds. Not tested on a phone yet. From build 7: a fix for BALL x PIT crashing while it loads. In DirectX 9 to 11 games, objects are left out for a moment while their shader compiles, so some may appear late the first time you see them. The Witcher 3 (DX11) runs at 720p. From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular Data in Control Center. Report a problem includes the error codes of the latest restart.",
       "screenshotURLs": [],
       "appPermissions": {},
-      "buildVersion": "8"
+      "buildVersion": "10"
     }
   ],
   "news": []

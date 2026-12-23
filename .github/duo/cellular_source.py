@@ -7,35 +7,35 @@ import tarfile
 
 from assemble import BUNDLE, URL, digest, listing, require
 
-TAG = "duo-test-0.5.15.2-b8"
-REVISION = "abd6220121be7c20b6db4e1fd9dafe72ad779f31"
-IPA = "Playport-Duo-0.5.15.2-Touch-b8.ipa"
+TAG = "duo-test-0.5.15.4-b10"
+REVISION = "130cbf089742edcea53585dd107362db44341690"
+IPA = "Playport-Duo-0.5.15.4-Touch-b10.ipa"
 SOURCE = "Playport-Duo-source.tar.gz"
-HASH = "fb0a1918ee943a9ecdc354b2c509fab06f55f75710c10901beb854f65f80a383"
-SOURCE_HASH = "0ca81862b91457895a9c3ba2857dd4c2242212041ed9d163467e68cbe04e914d"
+HASH = "0f20cda815cf74858b30b9e75e60a43b0f63eaa303323de5d2bc3457289e3722"
+SOURCE_HASH = "158fa63fbc89213114dab28dbbfe890393a28cb0aca6262004cfd1c1ec85b178"
 FEED = "https://raw.githubusercontent.com/renegades43/Playport-Duo/feather-test/source.json"
-NOTES = ("Touch controls test · 0.5.15.2 build 8. New: BALL x PIT has its own touch controls, with nothing to set up. "
-         "Hold the phone sideways. Your left thumb moves, touching anywhere else aims and shoots there, and a tap picks menus "
-         "and upgrades. Auto switches auto-fire, + and − change the speed. If you already chose controls for this game, tap "
-         "with three fingers, then Controls, then Aim. Other games can use the same layout, Move & aim. "
-         "Not tested on a phone yet. "
-         "From build 7: a fix for BALL x PIT crashing while it loads. It changes how games pause their own threads, so also "
-         "check that Unity games don’t freeze. In DirectX 9 to 11 games, objects are left out for a moment while their shader "
-         "compiles, so some may appear late the first time you see them. The Witcher 3 (DX11) runs at 720p. "
+NOTES = ("Touch controls test · 0.5.15.4 build 10. New in BALL x PIT: Auto, +, − and pause sit in one column, in from the "
+         "edge. A finger near the bottom of the screen aims up the field instead of flat to the side. The first tap on an "
+         "upgrade shows its stats and a second tap picks it, so every menu in this game takes two taps. Aiming no longer "
+         "shoots by itself: turn Auto on. If you saved your own controls for this game, reset them to get the new buttons. "
+         "New for The Witcher 3: a fix for the short pause about every 30 seconds. Not tested on a phone yet. "
+         "From build 7: a fix for BALL x PIT crashing while it loads. In DirectX 9 to 11 games, objects are left out for a "
+         "moment while their shader compiles, so some may appear late the first time you see them. The Witcher 3 (DX11) runs "
+         "at 720p. "
          "From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. "
          "Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular "
          "Data in Control Center. Report a problem includes the error codes of the latest restart.")
 
 def feed(ipa):
     require(digest(ipa) == HASH, "Wrong cellular IPA")
-    source = listing(ipa, "0.5.15.2", REVISION)
+    source = listing(ipa, "0.5.15.4", REVISION)
     app = source["apps"][0]
     item = app["versions"][0]
-    require(item["buildVersion"] == "8" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
+    require(item["buildVersion"] == "10" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
     source.update(name="Playport Duo Test", identifier=BUNDLE + ".source.test",
                   website=f"{URL}/releases/tag/{TAG}")
     download = f"{URL}/releases/download/{TAG}/{IPA}"
-    item.update(downloadURL=download, date="2026-12-23T07:47:32Z", localizedDescription=NOTES)
+    item.update(downloadURL=download, date="2026-12-23T19:02:30Z", localizedDescription=NOTES)
     app.update(name="Playport Duo Test", versionDate=item["date"], downloadURL=download,
                buildVersion=item["buildVersion"], versionDescription=NOTES,
                localizedDescription="Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. " + NOTES)
