@@ -7,31 +7,35 @@ import tarfile
 
 from assemble import BUNDLE, URL, digest, listing, require
 
-TAG = "duo-test-0.5.15.1-b7"
-REVISION = "5ac08f3e12feae684ce4e967e9f0a4733396e820"
-IPA = "Playport-Duo-0.5.15.1-Cellular-b7.ipa"
+TAG = "duo-test-0.5.15.2-b8"
+REVISION = "abd6220121be7c20b6db4e1fd9dafe72ad779f31"
+IPA = "Playport-Duo-0.5.15.2-Touch-b8.ipa"
 SOURCE = "Playport-Duo-source.tar.gz"
-HASH = "7bedcd45bc3c7f7d716adb7d882dc5dd5bcf570e03ccaf82c57386a93f83e369"
-SOURCE_HASH = "1815e983d8fd6f8770347c0ea706dd792c6eceb5e674094cfe56d0811c9cbe6d"
+HASH = "fb0a1918ee943a9ecdc354b2c509fab06f55f75710c10901beb854f65f80a383"
+SOURCE_HASH = "0ca81862b91457895a9c3ba2857dd4c2242212041ed9d163467e68cbe04e914d"
 FEED = "https://raw.githubusercontent.com/renegades43/Playport-Duo/feather-test/source.json"
-NOTES = ("Cellular JIT test · 0.5.15.1 build 7. New: a fix for BALL x PIT crashing while it loads. It changes how "
-         "games pause their own threads, so also check that Unity games don’t freeze. In DirectX 9 to 11 games, objects "
-         "are left out for a moment while their shader compiles, instead of freezing the picture, so some may appear late "
-         "the first time you see them. The Witcher 3 (DX11) runs at 720p. Not tested on a phone yet. "
+NOTES = ("Touch controls test · 0.5.15.2 build 8. New: BALL x PIT has its own touch controls, with nothing to set up. "
+         "Hold the phone sideways. Your left thumb moves, touching anywhere else aims and shoots there, and a tap picks menus "
+         "and upgrades. Auto switches auto-fire, + and − change the speed. If you already chose controls for this game, tap "
+         "with three fingers, then Controls, then Aim. Other games can use the same layout, Move & aim. "
+         "Not tested on a phone yet. "
+         "From build 7: a fix for BALL x PIT crashing while it loads. It changes how games pause their own threads, so also "
+         "check that Unity games don’t freeze. In DirectX 9 to 11 games, objects are left out for a moment while their shader "
+         "compiles, so some may appear late the first time you see them. The Witcher 3 (DX11) runs at 720p. "
          "From build 4: with Automatic Madeira JIT on, choose Retry if Playport can’t reconnect to the phone after a game. "
          "Choose Not now to keep data on and reopen Playport yourself. If service doesn’t return, check Cellular "
          "Data in Control Center. Report a problem includes the error codes of the latest restart.")
 
 def feed(ipa):
     require(digest(ipa) == HASH, "Wrong cellular IPA")
-    source = listing(ipa, "0.5.15.1", REVISION)
+    source = listing(ipa, "0.5.15.2", REVISION)
     app = source["apps"][0]
     item = app["versions"][0]
-    require(item["buildVersion"] == "7" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
+    require(item["buildVersion"] == "8" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
     source.update(name="Playport Duo Test", identifier=BUNDLE + ".source.test",
                   website=f"{URL}/releases/tag/{TAG}")
     download = f"{URL}/releases/download/{TAG}/{IPA}"
-    item.update(downloadURL=download, date="2026-12-23T06:02:12Z", localizedDescription=NOTES)
+    item.update(downloadURL=download, date="2026-12-23T07:47:32Z", localizedDescription=NOTES)
     app.update(name="Playport Duo Test", versionDate=item["date"], downloadURL=download,
                buildVersion=item["buildVersion"], versionDescription=NOTES,
                localizedDescription="Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. " + NOTES)
