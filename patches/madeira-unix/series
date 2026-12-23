@@ -264,3 +264,4 @@
 0300-signal-emulate-LD1-LD4-and-ST1-ST4-multiple-structur.patch
 0301-signal-a-host-abort-on-a-game-s-thread-logs-its-reas.patch
 0302-ntdll-may-a-thread-be-held-as-it-leaves-an-alert-wai.patch
+0303-ntdll-no-memory-census-in-a-running-game-in-the-rele.patch

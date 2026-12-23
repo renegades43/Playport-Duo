@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Playport <dev@playport.invalid>
+Date: Wed, 23 Dec 2026 14:27:00 +0000
+Subject: [PATCH] ntdll: no memory census in a running game in the release app
+
+While the donor pool backs guest memory, [guest-census] ran every 30 s
+inside a guest thread's commit, under virtual_mutex: 93-269 ms in every
+sample of a Witcher 3 play once the game had loaded. The warmer's
+[phys-map] walk ran on the same period, for 0.4-4.0 s of kernel calls on
+the task's map. Both were written for the dev donor pool, but release
+builds use the pool too, and 0018's switch did not cover them.
+
+Under MADEIRA_NO_DIAGNOSTICS the guest census is now off, the warmer's
+censuses run only at cycles 1 and 2 (MADEIRA_WARMER_SWEEP_CYCLES still
+sets another period), and malloc_zone_check, which locks and walks the
+heap every 2 s, is off. The dev app is unchanged.
+
+Class: diagnostics
+Evidence: docs/evidence/2026-12-23-witcher3-census-hiccups.md
+Offered-upstream: no; the censuses serve Playport's donor pool
+---
+ build/ntdll-unix/virtual_ios.c | 12 ++++++++----
+ 1 file changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/build/ntdll-unix/virtual_ios.c b/build/ntdll-unix/virtual_ios.c
+index 3febcbd..ac337ca 100644
+--- a/build/ntdll-unix/virtual_ios.c
++++ b/build/ntdll-unix/virtual_ios.c
+@@ -805,7 +805,10 @@ extern int ios_fast_footprint;
+  * the page warming and the cheap per-cycle lines are unchanged.
+  * MADEIRA_WARMER_SWEEP_CYCLES sets that period in cycles (default 150, as
+  * Madeira's dfb565c made its own 10 s walk a knob: 1 to 100000), for an A/B of
+- * what the censuses cost a game; [phys-map] logs each walk's time. */
++ * what the censuses cost a game; [phys-map] logs each walk's time.
++ * Playport: MADEIRA_NO_DIAGNOSTICS (the release app) defaults to 100000, only
++ * the two early censuses: a walk took up to 4 s beside a running game. */
++static int ios_no_diagnostics( void );
+ static unsigned ios_warmer_sweep_cycles( void )
+ {
+     static unsigned v;
+@@ -814,7 +817,7 @@ static unsigned ios_warmer_sweep_cycles( void )
+         /* cycles of ~2 s between the warmer's censuses (default 150, about five minutes). */
+         const char *e = getenv( "MADEIRA_WARMER_SWEEP_CYCLES" );
+         unsigned long n = e && *e ? strtoul( e, NULL, 10 ) : 0;
+-        v = n >= 1 && n <= 100000 ? (unsigned)n : 150;
++        v = n >= 1 && n <= 100000 ? (unsigned)n : ios_no_diagnostics() ? 100000 : 150;
+     }
+     return v;
+ }
+@@ -1089,7 +1092,7 @@ static void *ios_pool_warmer_thread( void *arg )
+             {
+                 extern boolean_t malloc_zone_check( malloc_zone_t *zone );
+                 static int zone_bad, zone_announced;
+-                if (!zone_bad)
++                if (!zone_bad && !ios_no_diagnostics())   /* holds the malloc locks while it walks */
+                 {
+                     struct timeval t0, t1;
+                     int ok;
+@@ -14989,7 +14992,8 @@ static void ios_guest_back( void *base, size_t size, unsigned int vprot, struct
+         if (!playport_guest_memory_backing( (void *)lo, len )) break;
+         pp_guest_mark( ios_guest_bits, lo, lo + len, 1 );
+         ios_guest_bytes += len;
+-        ios_guest_census_on = 1;
++        /* The census stops the committing thread, and virtual_mutex, for about 250 ms. */
++        ios_guest_census_on = !ios_no_diagnostics();
+         if (++backs <= 16 || !(backs % 1024))
+             dprintf( 2, "[helper-guest] fresh %p+0x%zx (#%u), %llu MiB backed\n", (void *)lo, len, backs, ios_guest_bytes >> 20 );
+         lo += len;
