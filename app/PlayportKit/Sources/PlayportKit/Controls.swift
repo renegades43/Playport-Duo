@@ -7,7 +7,7 @@
 // - Automatic (the default): shown while no extended controller is connected,
 //   hidden as soon as one connects, back when it goes. Always shows them with a
 //   controller too; Never makes Off every game's starting choice.
-// - A game's layout is Off, Gamepad, Keyboard & mouse or Point & click; with
+// - A game's layout is Off, Gamepad, Keyboard & mouse, Point & click or Move & aim; with
 //   none set it is Off when the default is Never, else Settings' Starting
 //   layout, else the game's compatibility default's (CompatDefaults
 //   `controls`; the Starting layout's "Suggested for the game"), else Gamepad.
@@ -15,7 +15,8 @@
 //   Keyboard & mouse once for a game on Gamepad that reads no XInput state.
 // - A game's own copy of a preset, saved by the layout editor
 //   (LayoutEditor.swift; GameControls.layouts), is drawn instead of the preset
-//   whenever that preset is the game's layout.
+//   whenever that preset is the game's layout. Without one, the copy the title
+//   ships (CompatDefaults `layouts`) is.
 // - The controls' pad is player 1 whenever no controller is connected, at rest
 //   while the layout is Off (ControlsState.padConnected): a game that looks for
 //   pads only now and then, or only at its start, already has it when the
@@ -46,7 +47,7 @@ public enum ControlsShow: String, Codable, CaseIterable, Sendable {
 }
 /// A game's on-screen layout: none, or a preset (ControlLayout.swift).
 public enum OnScreenLayout: String, Codable, CaseIterable, Sendable {
-    case off, gamepad, keyboardMouse, pointClick
+    case off, gamepad, keyboardMouse, pointClick, moveAim
 
     public var title: String {
         switch self {
@@ -54,22 +55,24 @@ public enum OnScreenLayout: String, Codable, CaseIterable, Sendable {
         case .gamepad: "Gamepad"
         case .keyboardMouse: "Keyboard & mouse"
         case .pointClick: "Point & click"
+        case .moveAim: "Move & aim"
         }
     }
 
-    /// The in-game menu's narrower panel: four beside "On-screen controls" in 330 pt.
+    /// The in-game menu's narrower panel: five beside "On-screen" in 330 pt.
     public var shortTitle: String {
         switch self {
         case .off: "Off"
         case .gamepad: "Pad"
         case .keyboardMouse: "Keys"
         case .pointClick: "Point"
+        case .moveAim: "Aim"
         }
     }
 
     /// Settings › Controls › Starting layout's values: the game's suggestion (nil), then the layouts
     /// (Off is On-screen controls › Never).
-    public static let startingChoices: [OnScreenLayout?] = [nil, .gamepad, .keyboardMouse, .pointClick]
+    public static let startingChoices: [OnScreenLayout?] = [nil, .gamepad, .keyboardMouse, .pointClick, .moveAim]
 
     public static func startingTitle(_ l: OnScreenLayout?) -> String { l?.title ?? "Suggested for the game" }
 
@@ -80,6 +83,7 @@ public enum OnScreenLayout: String, Codable, CaseIterable, Sendable {
         case .gamepad: .gamepad(dpad: dpad, rightStick: rightStick)
         case .keyboardMouse: .keyboardMouse()
         case .pointClick: .pointClick()
+        case .moveAim: .moveAim()
         }
     }
 }
@@ -286,14 +290,18 @@ public struct ControlsState: Equatable, Sendable {
     /// in-game only draws them and a game that notices a pad connecting late
     /// (or never) already has it.
     public var padConnected: Bool
-    /// The game's own copy of `layout` (GameControls.layouts), drawn instead of the preset.
+    /// The game's own copy of `layout` (GameControls.layouts), else the one its title ships, drawn instead of the preset.
     public var edited: ControlLayout?
+    /// The copies of presets the title ships (CompatDefaults.Entry.layouts): what the layout editor's Reset goes back to.
+    public var shipped: [OnScreenLayout: ControlLayout]
 
     public init(layout: OnScreenLayout, visible: Bool, opacity: Double, dpad: OnScreenDpad = .off,
-                rightStick: OnScreenRightStick = .off, padConnected: Bool? = nil, edited: ControlLayout? = nil) {
+                rightStick: OnScreenRightStick = .off, padConnected: Bool? = nil, edited: ControlLayout? = nil,
+                shipped: [OnScreenLayout: ControlLayout] = [:]) {
         self.layout = layout; self.visible = visible; self.opacity = opacity; self.dpad = dpad; self.rightStick = rightStick
         self.padConnected = padConnected ?? visible
         self.edited = edited
+        self.shipped = shipped
     }
 
     /// What is drawn: the game's copy of the layout or the preset, or nothing.
@@ -303,15 +311,20 @@ public struct ControlsState: Equatable, Sendable {
     /// the game's copy of it (which has its own) or another layout (which has none).
     public var hasGamepadOptions: Bool { layout == .gamepad && edited == nil }
 
+    /// Move & aim: the finger is the aim, so the pointer surface is always tap to click, with no magnifier over it.
+    public var aimsByTouch: Bool { layout == .moveAim }
+
     /// The game's own layout, else Off under Never, else the game's compatibility default (`compat`,
     /// CompatDefaults.Entry.controls), else Settings' Starting layout, else Gamepad (decision 0074).
+    /// Drawn: the game's own copy of it, else the title's (`shipped`, CompatDefaults.Entry.layouts), else the preset.
     public static func resolve(game: GameControls?, defaults: ControlsDefaults, controllerConnected: Bool,
-                               compat: OnScreenLayout? = nil) -> ControlsState {
+                               compat: OnScreenLayout? = nil, shipped: [OnScreenLayout: ControlLayout] = [:]) -> ControlsState {
         let layout = game?.layout ?? (defaults.show == .never ? .off : compat ?? defaults.startingLayout ?? .gamepad)
         let shown = layout != .off && (defaults.show == .always || !controllerConnected)
         return ControlsState(layout: layout, visible: shown, opacity: game?.opacity ?? defaults.opacity,
                              dpad: game?.dpad ?? defaults.dpad, rightStick: game?.rightStick ?? defaults.rightStick,
-                             padConnected: shown || !controllerConnected, edited: game?.layouts[layout])
+                             padConnected: shown || !controllerConnected, edited: game?.layouts[layout] ?? shipped[layout],
+                             shipped: shipped)
     }
 
     /// The in-game menu's Controls row: `Gamepad · 60%`, `Off`, `Gamepad · hidden` while a controller

@@ -206,7 +206,10 @@ public enum TouchRoute: Equatable, Sendable {
 ///
 /// - A key stick (W A S D) floats like a stick; each axis apart presses its
 ///   direction from `keyStickPressAt` of the radius until it falls under
-///   `keyStickReleaseAt` (hysteresis), a diagonal two.
+///   `keyStickReleaseAt` (hysteresis), a diagonal two. Over a tap-to-click pointer
+///   surface, a tap on it that never became a drag (`tapTime`, `tapSlop`) is the
+///   surface's: a click where it landed, so a menu under the stick works. Not while
+///   another finger points: the aim stays that finger's.
 /// - A look area is under every other control: a finger dragged on it moves
 ///   the mouse `lookScale` counts a point; several fingers each move it.
 /// - A pointer surface is under every other control, and only the first finger
@@ -391,6 +394,7 @@ public struct TouchControls: Sendable {
         guard var f = fingers[touch] else { return }
         let from = f.at
         f.at = p
+        f.travel = max(f.travel, Self.distance(f.origin, p))
         switch targets[f.target].kind {
         case .look:
             move(dx: (p.x - from.x) * lookScale, dy: (p.y - from.y) * lookScale)
@@ -401,7 +405,6 @@ public struct TouchControls: Sendable {
                 if lean >= keyStickPressAt || (f.keys.contains(i) && lean >= keyStickReleaseAt) { f.keys.insert(i) } else { f.keys.remove(i) }
             }
         case .pointer(let view) where f.points:
-            f.travel = max(f.travel, Self.distance(f.origin, p))
             if tool == .scroll {
                 f.scrolled += p.y - from.y
                 let notches = (f.scrolled / scrollStep).rounded(.towardZero)
@@ -432,6 +435,18 @@ public struct TouchControls: Sendable {
         events.append(.place(x: f.0, y: f.1))
     }
 
+    /// A tap's click where the pointer is: the right button with right click on (then off), none while hovering or scrolling.
+    private mutating func click() {
+        guard tool != .hover, tool != .scroll else { return }
+        events.append(.click(tool == .rightClick ? .right : .left))
+        if tool == .rightClick { tool = nil }
+    }
+
+    /// Where the pointer surface's picture is; nil with no surface.
+    private var pointerView: TouchRect? {
+        targets.lazy.compactMap { if case .pointer(let view) = $0.kind { view } else { nil } }.first
+    }
+
     public mutating func ended(_ touch: Int, time t: Double) {
         now = max(now, t)
         guard let f = fingers.removeValue(forKey: touch) else { return }
@@ -441,12 +456,15 @@ public struct TouchControls: Sendable {
            Self.distance(f.origin, f.at) < target.frame.width / 4 {
             lastTap[target.id] = t
         }
+        let tapped = t - f.began <= tapTime && f.travel < tapSlop
         if case .pointer = target.kind, f.points {
             if f.button == .right { tool = nil }
-            if trackpad, tool != .hover, tool != .scroll, t - f.began <= tapTime, f.travel < tapSlop {
-                events.append(.click(tool == .rightClick ? .right : .left))
-                if tool == .rightClick { tool = nil }
-            }
+            if trackpad, tapped { click() }
+        }
+        if case .keyStick = target.kind, tapped, !trackpad, !fingers.values.contains(where: \.points),
+           let view = pointerView, view.contains(f.origin) {
+            place(f.origin, in: view)
+            click()
         }
         switch target.kind {
         case .modifier where f.chord:

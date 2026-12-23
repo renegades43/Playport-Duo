@@ -7,7 +7,7 @@ import XCTest
 /// TouchKeyboardMouse.dc.html, TouchPointer.dc.html).
 final class TouchLayoutsTests: XCTestCase {
     func testThePresetsRoundTripAndAreUsable() throws {
-        for l in [ControlLayout.keyboardMouse(), .pointClick()] {
+        for l in [ControlLayout.keyboardMouse(), .pointClick(), .moveAim()] {
             XCTAssertNil(l.problem)
             XCTAssertEqual(l.version, ControlLayout.currentVersion)
             let data = try JSONEncoder().encode(l)
@@ -39,7 +39,17 @@ final class TouchLayoutsTests: XCTestCase {
         XCTAssertEqual(["mode", "rightClick", "hover", "scroll"].map { pc.control($0)?.tool }, [.trackpad, .rightClick, .hover, .scroll])
         XCTAssertEqual(actions("esc", in: pc), [.key(0x1B, [])])
 
-        XCTAssertEqual(OnScreenLayout.allCases, [.off, .gamepad, .keyboardMouse, .pointClick])
+        let ma = ControlLayout.moveAim()
+        XCTAssertEqual(ma.controls.map(\.id), ["pointer", "move", "keyboard", "pause"])
+        XCTAssertEqual(actions("move", in: ma), [.key(0x57, []), .key(0x53, []), .key(0x41, []), .key(0x44, [])])
+        XCTAssertNotNil(ma.control("move")?.floatingZone)
+        XCTAssertEqual(actions("pause", in: ma), [.key(0x1B, [])])
+        XCTAssertNil(ma.controls.first { $0.tool != nil })   // always tap to click: no switch, no side bar
+
+        XCTAssertEqual(OnScreenLayout.allCases, [.off, .gamepad, .keyboardMouse, .pointClick, .moveAim])
+        XCTAssertEqual(OnScreenLayout.moveAim.title, "Move & aim")
+        XCTAssertEqual(OnScreenLayout.moveAim.layout(dpad: .on, rightStick: .below), ma)
+        XCTAssertEqual(OnScreenLayout.allCases.filter { ControlsState(layout: $0, visible: true, opacity: 1).aimsByTouch }, [.moveAim])
         XCTAssertEqual(OnScreenLayout.keyboardMouse.title, "Keyboard & mouse")
         XCTAssertEqual(OnScreenLayout.pointClick.title, "Point & click")
         XCTAssertEqual(OnScreenLayout.keyboardMouse.layout(dpad: .on, rightStick: .below), kbm)   // the Gamepad options do not apply
@@ -49,12 +59,18 @@ final class TouchLayoutsTests: XCTestCase {
 
     /// On every iPhone: the surfaces fill the safe area, every other control is inside it, none overlap,
     /// and the WASD zone keeps its gap to them.
-    func testThePresetsFitEveryScreen() {
+    func testThePresetsFitEveryScreen() throws {
+        let shipped = try CompatDefaults.load(directory: CompatDefaultsTests.shipped)
+        let ballXPit = try XCTUnwrap(shipped.entry(for: "app-2062430")?.layouts[.moveAim])
         func inside(_ r: TouchRect, _ a: TouchRect) -> Bool {
             r.x >= a.x - 1e-9 && r.y >= a.y - 1e-9 && r.x + r.width <= a.x + a.width + 1e-9 && r.y + r.height <= a.y + a.height + 1e-9
         }
-        for s in ControlLayoutTests.screens {
-            for (name, layout) in [("Keyboard & mouse", ControlLayout.keyboardMouse()), ("Point & click", .pointClick())] {
+        // And a foldable's: the inner screen, half of it, and the cover (WindowLayoutTests' sizes).
+        let foldable = [("inner", 951.0, 669.0), ("half", 469, 669), ("cover", 610, 426)]
+            .map { (name: $0.0, width: $0.1, height: $0.2, insets: ControlInsets(bottom: 21)) }
+        for s in ControlLayoutTests.screens + foldable {
+            for (name, layout) in [("Keyboard & mouse", ControlLayout.keyboardMouse()), ("Point & click", .pointClick()),
+                                   ("Move & aim", .moveAim()), ("BALL x PIT", ballXPit)] {
                 let what = "\(name), \(s.name)"
                 let area = s.insets.area(width: s.width, height: s.height)
                 let targets = layout.targets(width: s.width, height: s.height, insets: s.insets)

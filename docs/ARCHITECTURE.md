@@ -1118,13 +1118,15 @@ pointer (`MixerOutput`), which `HostIO.send` hands to the calls above.
   a text field. A three-finger tap (`HostIO.menuGesture`) opens the in-game menu with any
   layout and takes its fingers back from the controls.
 - **Layouts** (PlayportKit `Controls.swift`, `ControlLayout.swift`, format version 3): Off,
-  Gamepad, Keyboard & mouse (a look area under everything, a W A S D key stick, keys) and
+  Gamepad, Keyboard & mouse (a look area under everything, a W A S D key stick, keys),
   Point & click (a pointer surface, tap to click or trackpad, the side bar's tools, a magnifier
-  from a GPU copy of the frame on screen); each control placed by an anchor, an offset and a
+  from a GPU copy of the frame on screen) and Move & aim (that surface, always tap to click with
+  no magnifier, and a W A S D stick a tap goes through; decision 0191); each control placed by an anchor, an offset and a
   size in the safe area. They show while no extended controller is connected (Settings ›
   Controls: Automatic, Always, Never). A game's own copy of a preset (`GameControls.layouts`,
   saved by the layout editor: PlayportKit `LayoutEditor` and `LayoutEditorPad`,
-  `UI/LayoutEditorView.swift`) is drawn while that preset is its layout. The starting layout is
+  `UI/LayoutEditorView.swift`) is drawn while that preset is its layout, else the copy the title's
+  compatibility entry ships (`layouts`), else the preset. The starting layout is
   the game's own, else Off under Never, else the title's compatibility default (`controls`,
   decision 0074), else Settings' Starting layout, else Gamepad. `UI/ControlsStore.swift`
   keeps the defaults and each game's record in UserDefaults; a change applies at once.

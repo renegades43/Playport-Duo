@@ -261,6 +261,11 @@ final class ControlLayoutTests: XCTestCase {
         XCTAssertEqual(face("2"), ControlFace(cap: .text("2"), caption: nil))
         XCTAssertEqual(face("keyboard"), ControlFace(cap: .keyboard, caption: nil))
         XCTAssertEqual(ControlLayout.pointClick().control("keyboard")?.face, ControlFace(cap: .keyboard, caption: "Keys"))
+        // Move & aim's: the label alone, whatever key it is.
+        let auto = Control(id: "auto", actions: [.key(0x46, [])], label: "Auto", anchor: .center, x: 0, y: 0, width: 64, height: 64)
+        XCTAssertEqual(auto.face, ControlFace(cap: .text("F"), caption: "Auto"))
+        XCTAssertEqual(auto.plainFace, ControlFace(cap: .text("Auto"), caption: nil))
+        XCTAssertEqual(ControlLayout.moveAim().control("keyboard")?.plainFace, ControlFace(cap: .keyboard, caption: nil))
         let pad = ControlLayout.gamepad()
         XCTAssertEqual(pad.control("a")?.face, ControlFace(cap: .text("A"), caption: nil))
         XCTAssertEqual(pad.control("lt")?.face, ControlFace(cap: .text("LT"), caption: nil))
@@ -377,15 +382,15 @@ final class ControlsSettingsTests: XCTestCase {
         XCTAssertEqual(ControlsState.resolve(game: nil, defaults: ControlsDefaults(), controllerConnected: false).layout, .gamepad)
         XCTAssertEqual(ControlsState.resolve(game: nil, defaults: ControlsDefaults(show: .never, startingLayout: .pointClick),
                                              controllerConnected: false).layout, .off)
-        // The Settings row: Suggested first, then the three layouts (Off is On-screen controls › Never).
-        XCTAssertEqual(OnScreenLayout.startingChoices, [nil, .gamepad, .keyboardMouse, .pointClick])
+        // The Settings row: Suggested first, then the four layouts (Off is On-screen controls › Never).
+        XCTAssertEqual(OnScreenLayout.startingChoices, [nil, .gamepad, .keyboardMouse, .pointClick, .moveAim])
         XCTAssertEqual(OnScreenLayout.startingChoices.map(OnScreenLayout.startingTitle),
-                       ["Suggested for the game", "Gamepad", "Keyboard & mouse", "Point & click"])
+                       ["Suggested for the game", "Gamepad", "Keyboard & mouse", "Point & click", "Move & aim"])
     }
 
-    /// The in-game panel's layout row: titles short enough for four beside "On-screen controls" in 330 pt.
+    /// The in-game panel's layout row: titles short enough for five beside "On-screen" in 330 pt.
     func testTheLayoutsShortTitles() {
-        XCTAssertEqual(OnScreenLayout.allCases.map(\.shortTitle), ["Off", "Pad", "Keys", "Point"])
+        XCTAssertEqual(OnScreenLayout.allCases.map(\.shortTitle), ["Off", "Pad", "Keys", "Point", "Aim"])
         XCTAssertEqual(ControlsState(layout: .keyboardMouse, visible: true, opacity: 0.6).summary, "Keyboard & mouse · 60%")
     }
 

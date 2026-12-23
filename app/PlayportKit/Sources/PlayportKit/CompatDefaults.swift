@@ -9,7 +9,8 @@
 // keyed by catalogue id (case-sensitive: Epic app names have capitals), each entry a
 // LaunchSettings object in the --settings JSON form, the game's starting on-screen layout
 // (`controls`, an OnScreenLayout; ControlsState.resolve), or both, and a short player-facing
-// reason. The
+// reason. With `controls`, an entry may carry the title's own copies of presets (`layouts`, in
+// GameControls' saved form: {"moveAim": <layout>}), drawn where the person has none. The
 // file reaches players: it names no issue, run or build; where an entry comes from is in
 // the decision and evidence records. Precedence for one launch setting: the person's own
 // choice on the game's page, then the title's compatibility default, then Settings, then
@@ -24,6 +25,8 @@ public struct CompatDefaults: Equatable, Sendable {
         public let settings: LaunchSettings
         /// The game's starting on-screen layout, under the person's own for the game.
         public let controls: OnScreenLayout?
+        /// The title's own copies of presets, each drawn for it unless the person has one; empty for none.
+        public var layouts: [OnScreenLayout: ControlLayout] = [:]
         /// Shown on the game's page, after "Set for this game's compatibility".
         public let reason: String
     }
@@ -43,8 +46,8 @@ public struct CompatDefaults: Equatable, Sendable {
     }
 
     /// The table, checked: only `titles`; ids as the catalogue writes them; only `settings`,
-    /// `controls` and `reason` in an entry, with `settings` or `controls`; `controls` a layout's
-    /// name; each setting a LaunchSettings key whose value reads back as
+    /// `controls`, `layouts` and `reason` in an entry, with `settings` or `controls`; `controls` a
+    /// layout's name; `layouts` with `controls`, as a game's saved ones are read; each setting a LaunchSettings key whose value reads back as
     /// written and a launch takes; a reason with no project-internal reference.
     public static func parse(_ data: Data) throws -> CompatDefaults {
         guard let top = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -58,7 +61,7 @@ public struct CompatDefaults: Equatable, Sendable {
                 throw CompatDefaultsError.badTitle(id)
             }
             guard let entry = value as? [String: Any] else { throw CompatDefaultsError.notAnObject(id) }
-            if let k = entry.keys.first(where: { !["settings", "controls", "reason"].contains($0) }) {
+            if let k = entry.keys.first(where: { !["settings", "controls", "layouts", "reason"].contains($0) }) {
                 throw CompatDefaultsError.unknownKey("\(id).\(k)")
             }
             guard let reason = (entry["reason"] as? String)?.trimmingCharacters(in: .whitespaces), !reason.isEmpty else {
@@ -72,11 +75,20 @@ public struct CompatDefaults: Equatable, Sendable {
                 }
                 controls = layout
             }
+            var layouts: [OnScreenLayout: ControlLayout] = [:]
+            if let value = entry["layouts"] {
+                guard controls != nil, let data = try? JSONSerialization.data(withJSONObject: ["layouts": value]),
+                      let saved = try? JSONDecoder().decode(GameControls.self, from: data), !saved.layouts.isEmpty else {
+                    throw CompatDefaultsError.badSetting("\(id).layouts")
+                }
+                layouts = saved.layouts
+            }
             let raw = entry["settings"] as? [String: Any]
             guard raw.map({ !$0.isEmpty }) ?? (controls != nil && entry["settings"] == nil) else {
                 throw CompatDefaultsError.notAnObject("\(id).settings")
             }
-            entries[id] = Entry(settings: try raw.map { try settings($0, id: id) } ?? LaunchSettings(), controls: controls, reason: reason)
+            entries[id] = Entry(settings: try raw.map { try settings($0, id: id) } ?? LaunchSettings(), controls: controls, layouts: layouts,
+                                reason: reason)
         }
         return CompatDefaults(entries: entries)
     }

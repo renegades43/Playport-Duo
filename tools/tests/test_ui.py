@@ -568,7 +568,7 @@ class UiEnvTest(unittest.TestCase):
                              ("app-367520", f'{{"layout":"gamepad","dpad":"on","rightStick":"{stick}"}}'))
         self.assertEqual(m.parse(["--controls", 'app-367520:{"dpad":"off"}']).controls_pair, ("app-367520", '{"dpad":"off"}'))
         # Every layout (PlayportKit OnScreenLayout).
-        for layout in ("off", "gamepad", "keyboardMouse", "pointClick"):
+        for layout in ("off", "gamepad", "keyboardMouse", "pointClick", "moveAim"):
             self.assertEqual(m.parse(["--controls", f'app-620:{{"layout":"{layout}"}}']).controls_pair,
                              ("app-620", f'{{"layout":"{layout}"}}'))
         for bad in ('app-367520:{"layout":"tank"}', 'app-367520:{"layout":"Keyboard & mouse"}', 'app-367520:{"opacity":3}', 'app-367520:{"x":1}', "app-367520:[]",

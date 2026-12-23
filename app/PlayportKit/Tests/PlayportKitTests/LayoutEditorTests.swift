@@ -388,6 +388,34 @@ final class LayoutEditorTests: XCTestCase {
         XCTAssertEqual(fresh.saved(into: nil), GameControls())
     }
 
+    /// A title that ships its own copy of a preset: the editor opens on it, Reset goes back to it, and Done then keeps no copy.
+    func testResetGoesBackToTheTitlesOwnLayout() {
+        var shipped = ControlLayout.moveAim()
+        shipped.controls.append(Control(id: "auto", actions: [.key(0x46, [])], label: "Auto", anchor: .bottomTrailing, x: -38, y: -86,
+                                        width: 64, height: 64))
+        let state = ControlsState.resolve(game: nil, defaults: ControlsDefaults(), controllerConnected: false, compat: .moveAim,
+                                          shipped: [.moveAim: shipped])
+        var e = LayoutEditor(game: nil, state: state, width: 800, height: 400)
+        XCTAssertEqual(e.layout, shipped)
+        XCTAssertFalse(e.isEdited)
+        XCTAssertEqual(e.saved(into: nil), GameControls())
+        XCTAssertFalse(e.addable.contains(.trackpad))            // always tap to click
+        XCTAssertTrue(e.addable.contains(.rightClick))
+        e.remove("auto")
+        let saved = e.saved(into: nil)
+        XCTAssertEqual(saved.layouts[.moveAim], .moveAim())      // the bare preset is an edit here
+        var again = LayoutEditor(game: saved, state: ControlsState.resolve(game: saved, defaults: ControlsDefaults(), controllerConnected: false,
+                                                                           compat: .moveAim, shipped: [.moveAim: shipped]), width: 800, height: 400)
+        XCTAssertEqual(again.layout, .moveAim())
+        again.reset()
+        XCTAssertEqual(again.layout, shipped)
+        XCTAssertEqual(again.saved(into: saved), GameControls(layout: .moveAim))
+        // From another layout, starting from Move & aim is the title's too.
+        var pad = LayoutEditor(preset: .gamepad, shipped: [.moveAim: shipped], width: 800, height: 400)
+        pad.start(from: .moveAim)
+        XCTAssertEqual(pad.layout, shipped)
+    }
+
     /// Done with nothing changed leaves the game as it was: not pinned to the layout it was following
     /// (Settings' or the suggestion's), its copies as they were. Another preset chosen is saved.
     func testDoneWithNothingChangedLeavesTheGameAsItWas() {

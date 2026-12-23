@@ -29,7 +29,7 @@
 //   trackpad mode.
 //
 // The touch keyboard is a button with `playport:keyboard`. The presets:
-// `gamepad(dpad:rightStick:)`, `keyboardMouse()` and `pointClick()`
+// `gamepad(dpad:rightStick:)`, `keyboardMouse()`, `pointClick()` and `moveAim()`
 // (OnScreenLayout, Controls.swift).
 //
 // A saved layout carries `version`; any other than this build's is refused, and
@@ -432,6 +432,27 @@ public struct ControlLayout: Codable, Equatable, Sendable {
             bar(2, "scroll", "Scroll", tool: .scroll),
             bar(3, "keyboard", "Keys", actions: [.playport(.keyboard)]),
             bar(4, "esc", "Esc", actions: [.key(0x1B, [])]),
+        ])
+    }
+
+    /// The Move & aim layout, for a game that moves with W A S D and aims with the mouse:
+    ///
+    /// - The pointer surface fills the safe area under everything, always tap to click and
+    ///   with no magnifier (ControlsState.aimsByTouch): the aim is where the finger is, the left
+    ///   button held while it is down, and stays there when it lifts.
+    /// - The W A S D stick floats in a zone in the lower left corner, larger than the other
+    ///   layouts' since a tap in it still clicks (TouchControls).
+    /// - The touch keyboard's key in the top left corner, pause (Esc) in the top right.
+    public static func moveAim() -> ControlLayout {
+        ControlLayout(controls: [
+            Control(id: "pointer", kind: .pointer, actions: [.mouse(.left)], label: "Aim", anchor: .center, x: 0, y: 0,
+                    width: wholeArea, height: wholeArea),
+            Control(id: "move", kind: .stick, actions: [.key(0x57, []), .key(0x53, []), .key(0x41, []), .key(0x44, [])],
+                    label: "Move", anchor: .bottomLeading, x: 96, y: -84, width: 104, height: 104,
+                    floatingZone: ControlZone(anchor: .bottomLeading, width: 240, height: 210)),
+            Control(id: "keyboard", actions: [.playport(.keyboard)], label: "⌨", anchor: .topLeading, x: 28, y: 22,
+                    width: 44, height: 30),
+            Control(id: "pause", actions: [.key(0x1B, [])], label: "❚❚", anchor: .topTrailing, x: -28, y: 22, width: 44, height: 30),
         ])
     }
 }

@@ -8,6 +8,9 @@ Amends [0034](0034-a-gamepad-first-ui.md) (Home is no longer the only way into t
 and [0074](0074-per-title-compatibility-defaults.md) (an entry may set `controls`). The driver's
 actions are under [0012](0012-the-ui-is-the-only-entry-point.md).
 
+**Amended 2026-12-22 by [0191](0191-move-and-aim-and-a-titles-own-touch-buttons.md):** a fourth preset,
+Move & aim, and a title may ship its own copy of a preset.
+
 ## Context
 
 A player with no controller could not play: a touch was the left mouse button at that point,

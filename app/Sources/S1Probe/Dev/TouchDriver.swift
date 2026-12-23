@@ -19,7 +19,7 @@
 // Point & click's ids: pointer mode rightClick hover scroll keyboard esc; the
 // pointer surface's finger lands at the safe area's middle, or at a point
 // given as fractions of the view, `pointer:0.25:0.6` (as `tap:` gives one); a
-// tool's press turns it on or off. With the touch keyboard open (a layout's
+// tool's press turns it on or off. Move & aim's ids: pointer move keyboard pause (a game's own copy has more). With the touch keyboard open (a layout's
 // `keyboard` key, `menu:keyboard`), its keys are the controls instead (HostIOKit TouchKeyboard): kb-a, kb-1, kb-f1, kb-shift,
 // kb-ctrl, kb-alt, kb-space, kb-enter, kb-backspace, kb-up, ... and kb-close; a
 // tapped kb-shift stays down for the next `touch:` key. The

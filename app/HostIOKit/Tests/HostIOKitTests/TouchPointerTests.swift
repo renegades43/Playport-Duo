@@ -373,3 +373,81 @@ extension TouchPointerTests {
         XCTAssertEqual(t.targets[1].kind, .tool(.rightClick))
     }
 }
+
+/// Move & aim: a W A S D stick floating over the tap-to-click surface, and a button.
+extension TouchPointerTests {
+    var moveAimTargets: [TouchTarget] {
+        let view = TouchRect(x: 0, y: 0, width: 800, height: 400)
+        return [
+            TouchTarget(id: "pointer", kind: .pointer(view: view), frame: view),
+            stick,
+            TouchTarget(id: "auto", kind: .button(.key(0x46, []), .hold), frame: TouchRect(x: 720, y: 280, width: 64, height: 64)),
+        ]
+    }
+
+    /// Three fingers at once: one moves, one aims with the left button held, one presses; the aim stays when its finger lifts.
+    func testMovingAimingAndAButtonWorkTogether() {
+        var t = TouchControls(targets: moveAimTargets)
+        t.began(1, at: p(100, 300), time: 0)
+        t.moved(1, at: p(100, 250), time: 0.1)
+        XCTAssertEqual(t.takeOutput().events, [])                      // the stick's finger never points
+        t.began(2, at: p(400, 200), time: 0.2)
+        t.began(3, at: p(750, 310), time: 0.3)
+        var out = t.takeOutput()
+        XCTAssertEqual(out.keys, [.key(0x57, []), .key(0x46, [])])
+        XCTAssertEqual(out.mouse, [.left])
+        XCTAssertEqual(out.events, [.place(x: 32768, y: 32768)])
+        t.moved(2, at: p(600, 100), time: 0.4)
+        out = t.takeOutput()
+        XCTAssertEqual(out.keys, [.key(0x57, []), .key(0x46, [])])
+        XCTAssertEqual(out.events, [.place(x: 49152, y: 16384)])
+        t.ended(2, time: 0.9)
+        out = t.takeOutput()
+        XCTAssertEqual(out.events, [])                                 // nothing moves the pointer: the aim stays
+        XCTAssertEqual(out.mouse, [])
+        XCTAssertEqual(out.keys, [.key(0x57, []), .key(0x46, [])])
+        t.releaseAll()                                                 // the menu, or the app leaving the front
+        XCTAssertEqual(t.takeOutput(), TouchOutput())
+        XCTAssertFalse(t.touching)
+    }
+
+    /// A short tap in the stick's zone clicks there; a drag, a long press and a cancelled finger only move or do nothing.
+    func testATapInTheSticksZoneClicksAndADragDoesNot() {
+        var t = TouchControls(targets: moveAimTargets)
+        tap(&t, 1, 200, 300, at: 0)
+        var mixer = InputMixer()
+        XCTAssertEqual(mixer.touch(t.takeOutput()).outputs,
+                       [.place(x: 16384, y: 49152), .pointer(flags: Pointer.leftDown, data: 0), .pointer(flags: Pointer.leftUp, data: 0)])
+        // A drag, even one that comes back to where it began.
+        t.began(2, at: p(100, 300), time: 1)
+        t.moved(2, at: p(100, 270), time: 1.05)
+        t.moved(2, at: p(100, 300), time: 1.1)
+        t.ended(2, time: 1.15)
+        XCTAssertEqual(t.takeOutput(), TouchOutput())
+        // A thumb resting on it.
+        t.began(3, at: p(100, 300), time: 2)
+        t.ended(3, time: 2.3)
+        XCTAssertEqual(t.takeOutput(), TouchOutput())
+        // The three-finger tap takes its fingers back.
+        for (i, at) in [p(100, 300), p(400, 200), p(750, 310)].enumerated() { t.began(10 + i, at: at, time: 3) }
+        _ = t.takeOutput()
+        for i in 0..<3 { t.cancelled(10 + i, time: 3.1) }
+        XCTAssertEqual(t.takeOutput(), TouchOutput())
+        // While another finger aims, a tap on the stick leaves the aim alone.
+        t.began(4, at: p(400, 200), time: 4)
+        _ = t.takeOutput()
+        tap(&t, 5, 100, 300, at: 4.1)
+        XCTAssertEqual(t.takeOutput().events, [])
+        t.ended(4, time: 4.5)
+        // In a bar beside the picture, under a trackpad and over a look area there is nothing to click.
+        t.setPicture(TouchRect(x: 150, y: 0, width: 500, height: 400))
+        tap(&t, 6, 100, 300, at: 5)
+        XCTAssertEqual(t.takeOutput().events, [])
+        t.trackpad = true
+        tap(&t, 7, 200, 300, at: 6)
+        XCTAssertEqual(t.takeOutput().events, [])
+        var look = TouchControls(targets: [self.look, stick])
+        tap(&look, 8, 100, 300, at: 7)
+        XCTAssertEqual(look.takeOutput().events, [])
+    }
+}

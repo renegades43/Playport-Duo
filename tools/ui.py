@@ -367,7 +367,7 @@ best-effort and reported as unconfirmed; transport loss/SIGKILL can leave cancel
                          with no game; the run is done as it asks (use --leave-running); must be
                          the last action
   --controls ID:JSON     a game's own on-screen controls, as the in-game menu's Controls saves them
-                         (PlayportKit GameControls: {"layout":"off"|"gamepad"|"keyboardMouse"|"pointClick",
+                         (PlayportKit GameControls: {"layout":"off"|"gamepad"|"keyboardMouse"|"pointClick"|"moveAim",
                          "opacity":0.1-1,"dpad":"off"|"on","rightStick":"off"|"below"|"above","gyro":{...}}; a
                          key left out follows Settings › Controls, where the layout is the title's compatibility
                          default, else its Starting layout (set:controls.startingLayout=keyboardMouse; Gamepad by default), and the d-pad and
@@ -398,7 +398,7 @@ best-effort and reported as unconfirmed; transport loss/SIGKILL can leave cancel
                          Controller page's Look speed row); a change logs `controls: look speed 2.0×`
                          "layouts" is the game's own copies of the presets, as the layout editor saves
                          them (GameControls.layouts): {"keyboardMouse":{"version":3,"controls":[...]},...},
-                         keyed by gamepad, keyboardMouse or pointClick (not off), each a PlayportKit
+                         keyed by gamepad, keyboardMouse, pointClick or moveAim (not off), each a PlayportKit
                          ControlLayout version 3 whose controls have "id" (letters, digits, - and _, each
                          once), "kind" (button, the default, stick, dpad, lookArea, pointer, tool),
                          "actions" (a button one, a stick pad:leftStick|pad:rightStick or four up, down,
@@ -637,7 +637,7 @@ class SecretsLeft:
 
 
 # PlayportKit OnScreenLayout's names: --controls' "layout".
-LAYOUTS = ("off", "gamepad", "keyboardMouse", "pointClick")
+LAYOUTS = ("off", "gamepad", "keyboardMouse", "pointClick", "moveAim")
 
 # Dev/UIDriverGameSection.swift: per-game destinations, independent of title/store ID grammar.
 GAME_SECTIONS = ("graphics", "controls", "game", "files", "developer", "ordering", "steam",
@@ -952,7 +952,7 @@ def parse(argv=None):
                         "verify:ID, repair:ID, play:ID, probe:helper-exit|kill|report, probe:relaunch, probe:pairing[-cancel|-use]; in order, before --settings/--verify/--play")
     p.add_argument("--controls", metavar="ID:JSON",
                    help='save these on-screen controls for the title first ({"layout":"off"}, '
-                        '{"layout":"keyboardMouse"}, {"layout":"pointClick"} or '
+                        '{"layout":"keyboardMouse"}, {"layout":"pointClick"}, {"layout":"moveAim"} or '
                         '{"layout":"gamepad","opacity":0.8,"dpad":"on","rightStick":"below"}, with "gyro":'
                         '{"output":"mouse","sensitivity":1.5} for its gyro aim, "controllerMap":{"mode":"keyboardMouse"} for its '
                         'controller map, "lookSpeed":2 for its mouse look, "layouts":{"keyboardMouse":{"version":3,'
@@ -1059,7 +1059,7 @@ def parse(argv=None):
                     "invertX/invertY true|false, pauseButton none|pad:BUTTON, antiDeadZone 0-0.9, smoothing auto|off|light|normal) "
                     "and controllerMap "
                     "(an object: mode controller|keyboardMouse|custom, table INPUT:ACTION) and lookSpeed (0.1-8) "
-                    "and layouts (an object: PRESET (gamepad, keyboardMouse, pointClick): a ControlLayout, version 3, "
+                    "and layouts (an object: PRESET (gamepad, keyboardMouse, pointClick, moveAim): a ControlLayout, version 3, "
                     "whose controls each have an id, kind, actions, anchor, x, y, width and height) only")
         a.controls_pair = (cid, json.dumps(cobj, separators=(",", ":")))
     a.settings_pair = None

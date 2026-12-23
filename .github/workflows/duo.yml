@@ -60,8 +60,8 @@ jobs:
       - name: Run Swift controls and menu tests
         run: |
           source build/duo/xcode.sh
-          swift test --package-path app/PlayportKit --filter 'QuickMenuTests|JitFailureReasonTests|SettingsModelTests|PadLayoutTests|SetupChecklistTests|PadKeyboardTests|ControlsSettingsTests|WindowLayoutTests|DownloadQueueTests|GameCompatibilityTests|LibraryListTests'
-          swift test --package-path app/HostIOKit --filter 'PadTests|InputMixerTests|GuestPadGateTests|DisplayTests|LifecycleTests|TouchPointerTests|PointerTests|DuoViewportTests'
+          swift test --package-path app/PlayportKit --filter 'QuickMenuTests|JitFailureReasonTests|SettingsModelTests|PadLayoutTests|SetupChecklistTests|PadKeyboardTests|ControlsSettingsTests|WindowLayoutTests|DownloadQueueTests|GameCompatibilityTests|LibraryListTests|TouchLayoutsTests|ControlLayoutTests|LayoutEditorTests|CompatDefaultsTests'
+          swift test --package-path app/HostIOKit --filter 'PadTests|InputMixerTests|GuestPadGateTests|DisplayTests|LifecycleTests|TouchPointerTests|TouchControlsTests|PointerTests|DuoViewportTests'
       - name: Prepare encrypted SDK for this build
         if: needs.inputs-check.outputs.reuse != 'true'
         env:

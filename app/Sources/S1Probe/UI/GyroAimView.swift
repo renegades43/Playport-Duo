@@ -50,7 +50,8 @@ struct GameControlsOptionRows: View {
                   compat: compat, name: \.title, detail: "Shown while no controller is connected")
         // The Gamepad preset's d-pad and right stick: only while the game plays that preset itself
         // (no copy of its own, not another layout), where they change what is drawn.
-        let plays = ControlsState.resolve(game: own, defaults: store.defaults, controllerConnected: false, compat: entry?.controls)
+        let plays = ControlsState.resolve(game: own, defaults: store.defaults, controllerConnected: false, compat: entry?.controls,
+                                          shipped: entry?.layouts ?? [:])
         if plays.hasGamepadOptions {
             choiceRow("opt:dpad", "D-pad", \.dpad, all: OnScreenDpad.allCases, inherited: inherited.dpad, name: \.title,
                       detail: "Above the left stick")

@@ -744,7 +744,7 @@ private struct ControlsPanel: View {
 
     /// A row's values side by side, the current one filled; a tap chooses one.
     /// `compact`: narrower, so a long title fits beside them (the Controller row's three, the
-    /// On-screen controls row's four layouts).
+    /// On-screen row's five layouts).
     private func choices<T: Hashable & RawRepresentable>(_ r: QuickMenuControlsRow, _ all: [T], _ current: T,
                                                           title: KeyPath<T, String>, compact: Bool = false) -> some View
     where T.RawValue == String {

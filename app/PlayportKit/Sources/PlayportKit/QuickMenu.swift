@@ -55,7 +55,7 @@ public enum QuickMenuControlsRow: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .layout: "On-screen controls"
+        case .layout: "On-screen"
         case .dpad: "D-pad"
         case .rightStick: "Right stick"
         case .opacity: "Opacity"

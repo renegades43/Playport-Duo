@@ -58,6 +58,9 @@
 //   (`trackpadKey`). While a finger points with tap to click, a magnifier
 //   (MagnifierOverlay, its own view over the controls) shows the picture
 //   under it.
+// - Move & aim: the same surface with a W A S D stick, always tap to click
+//   whatever the switch was left on, no magnifier (ControlsState.aimsByTouch),
+//   and its keys drawn as a touch game's (ControlFace.plainFace).
 // - The touch keyboard (HostIOKit TouchKeyboard; TouchKeyboard.dc.html): a
 //   layout's keyboard key, its own close key (both `playport:keyboard`,
 //   HostIO.send) and the in-game menu's Touch keyboard row open and close it.
@@ -130,7 +133,6 @@ final class OnScreenControls: ObservableObject {
         guard !started else { return }
         started = true
         controllers = n
-        controls.trackpad = UserDefaults.standard.bool(forKey: Self.trackpadKey)
         let later = { DispatchQueue.main.async { MainActor.assumeIsolated { OnScreenControls.shared.update() } } }
         // objectWillChange and @Published fire before the change: read it on the next turn.
         ControlsStore.shared.objectWillChange.sink { _ in later() }.store(in: &subscriptions)
@@ -219,8 +221,9 @@ final class OnScreenControls: ObservableObject {
         let launch = TitleLaunch.shared
         let game = launch.titleID.map { ControlsStore.shared.game($0) }
         let defaults = ControlsStore.shared.defaults
-        let compat = launch.titleID.flatMap { LaunchSettingsStore.compat.entry(for: $0)?.controls }
-        let s = ControlsState.resolve(game: game, defaults: defaults, controllerConnected: controllers > 0, compat: compat)
+        let compat = launch.titleID.flatMap { LaunchSettingsStore.compat.entry(for: $0) }
+        let s = ControlsState.resolve(game: game, defaults: defaults, controllerConnected: controllers > 0,
+                                      compat: compat?.controls, shipped: compat?.layouts ?? [:])
         let newLayout = duoSplit ? nil : s.drawnLayout
         let drawNow = (newLayout != nil || keyboard) && launch.running && launch.step == .drawing && !launch.quitting
             && !guestHeld && !dialog
@@ -241,6 +244,7 @@ final class OnScreenControls: ObservableObject {
         state = s
         drawn = drawNow
         layout = newLayout
+        controls.trackpad = !s.aimsByTouch && UserDefaults.standard.bool(forKey: Self.trackpadKey)
         padOn = s.padConnected && launch.running && !duoSplit
         if padOn != loggedPad {
             loggedPad = padOn
@@ -286,15 +290,17 @@ final class OnScreenControls: ObservableObject {
         drawn && controls.target(at: TouchPoint(x: Double(p.x), y: Double(p.y))) != nil
     }
 
+    /// `time`: when the finger moved, not when UIKit said so (it holds a lift back until the three-finger
+    /// tap fails, which would make a short tap a long one).
     @discardableResult
-    func began(_ touch: Int, at p: CGPoint) -> Bool {
+    func began(_ touch: Int, at p: CGPoint, time: Double = CACurrentMediaTime()) -> Bool {
         guard drawn else { return false }
         let point = TouchPoint(x: Double(p.x), y: Double(p.y))
         // The pointer surface places the pointer through the game's picture as it is now (a game may
         // change its swap chain's size at any time), as GameSurfaceView.route maps a game touch.
         if let view { controls.setPicture(TouchRect(cg: view.picture)) }
         let before = (tool: controls.tool, trackpad: controls.trackpad)
-        guard let i = controls.target(at: point), controls.began(touch, at: point, time: CACurrentMediaTime()) else { return false }
+        guard let i = controls.target(at: point), controls.began(touch, at: point, time: time) else { return false }
         if ControlsStore.shared.defaults.haptics { haptic.impactOccurred() }
         if case .tool = controls.targets[i].kind {
             Self.log("\(controls.targets[i].id) down: tool \(controls.tool?.rawValue ?? "none"), trackpad \(controls.trackpad ? "on" : "off")")
@@ -307,14 +313,14 @@ final class OnScreenControls: ObservableObject {
         return true
     }
 
-    func moved(_ touch: Int, at p: CGPoint) {
+    func moved(_ touch: Int, at p: CGPoint, time: Double = CACurrentMediaTime()) {
         if let view { controls.setPicture(TouchRect(cg: view.picture)) }
-        controls.moved(touch, at: TouchPoint(x: Double(p.x), y: Double(p.y)), time: CACurrentMediaTime())
+        controls.moved(touch, at: TouchPoint(x: Double(p.x), y: Double(p.y)), time: time)
         publish()
     }
 
-    func ended(_ touch: Int) {
-        controls.ended(touch, time: CACurrentMediaTime())
+    func ended(_ touch: Int, time: Double = CACurrentMediaTime()) {
+        controls.ended(touch, time: time)
         publish()
     }
 
@@ -400,7 +406,8 @@ final class TouchControlsView: UIView {
             return plate
         }
         for (c, t) in zip(model.layout?.controls ?? [], model.controls.targets) {
-            let v = ControlView(control: c, frame: CGRect(x: t.frame.x, y: t.frame.y, width: t.frame.width, height: t.frame.height))
+            let v = ControlView(control: c, frame: CGRect(x: t.frame.x, y: t.frame.y, width: t.frame.width, height: t.frame.height),
+                                plain: model.state.aimsByTouch)
             insertSubview(v, belowSubview: toast)
             views[c.id] = v
         }
@@ -411,7 +418,7 @@ final class TouchControlsView: UIView {
         let model = OnScreenControls.shared
         isHidden = !model.drawn
         alpha = model.keyboard ? 1 : CGFloat(model.state.opacity)
-        model.magnifierView?.show(model.drawn ? model.controls.magnifier : nil)
+        model.magnifierView?.show(model.drawn && !model.state.aimsByTouch ? model.controls.magnifier : nil)
         guard model.drawn else { return }
         if let k = keyboardView {
             k.show(held: model.controls.held, sticky: model.controls.sticky)
@@ -439,11 +446,11 @@ final class TouchControlsView: UIView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for t in touches where t.type == .direct { OnScreenControls.shared.began(id(t), at: t.location(in: self)) }
+        for t in touches where t.type == .direct { OnScreenControls.shared.began(id(t), at: t.location(in: self), time: t.timestamp) }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        for t in touches where t.type == .direct { OnScreenControls.shared.moved(id(t), at: t.location(in: self)) }
+        for t in touches where t.type == .direct { OnScreenControls.shared.moved(id(t), at: t.location(in: self), time: t.timestamp) }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { end(touches, cancelled: false) }
@@ -452,7 +459,7 @@ final class TouchControlsView: UIView {
     private func end(_ touches: Set<UITouch>, cancelled: Bool) {
         for t in touches {
             guard let n = touchIDs.removeValue(forKey: ObjectIdentifier(t)) else { continue }
-            if cancelled { OnScreenControls.shared.cancelled(n) } else { OnScreenControls.shared.ended(n) }
+            if cancelled { OnScreenControls.shared.cancelled(n) } else { OnScreenControls.shared.ended(n, time: t.timestamp) }
         }
     }
 }
@@ -842,7 +849,8 @@ private final class GlassView: UIView {
 /// arms and a face button come out the same size, and so do the two clusters
 /// (ControlLayout.gamepad). A button shows its PlayportKit ControlFace: a key's
 /// cap over its label, the mouse, the keyboard. A W A S D stick is a stick with
-/// its keys' letters inside the ring, each amber while it is pressed. The look
+/// its keys' letters inside the ring, each amber while it is pressed. `plain`
+/// (Move & aim) leaves out the keys' caps and letters. The look
 /// area draws a faint hint and a ring under each finger looking. The layout editor
 /// (LayoutEditorView.swift) draws its controls with it too, at rest.
 final class ControlView: UIView {
@@ -857,7 +865,7 @@ final class ControlView: UIView {
     private var face: ToolFace?
     private let home: CGRect
 
-    init(control: Control, frame: CGRect) {
+    init(control: Control, frame: CGRect, plain: Bool = false) {
         self.control = control
         home = frame
         super.init(frame: frame)
@@ -865,7 +873,7 @@ final class ControlView: UIView {
         let w = frame.width, h = frame.height
         switch control.kind {
         case .button:
-            let round = w == h, face = control.face
+            let round = w == h, face = plain ? control.plainFace : control.face
             let font = UIFont.systemFont(ofSize: round ? 18 : 13, weight: .semibold)
             let drawn = round ? bounds.insetBy(dx: 1, dy: 1) : bounds
             let text: String, symbol: String?
@@ -903,7 +911,7 @@ final class ControlView: UIView {
             nub = n
             // A key stick's letters: up at the top, down at the bottom, left and right at the sides,
             // over the nub so the one it leans to stays readable.
-            for (i, letter) in (control.keyLetters ?? []).enumerated() {
+            for (i, letter) in (plain ? [] : control.keyLetters ?? []).enumerated() {
                 let l = UILabel()
                 l.text = letter
                 l.font = .systemFont(ofSize: 10, weight: .bold)

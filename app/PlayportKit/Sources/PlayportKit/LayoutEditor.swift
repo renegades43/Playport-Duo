@@ -6,7 +6,8 @@
 //
 // - It edits one preset's layout (`preset`, never Off): the game's copy when it
 //   has one, else the preset. `start(from:)` switches to another preset (its
-//   copy, else the preset); `reset()` puts the bare preset back.
+//   copy, else the preset); `reset()` puts the bare preset back. Where the title
+//   ships its own copy of a preset (CompatDefaults `layouts`), that is the preset here.
 // - Add (`add`, `addable`), move (`drag`), resize (`pinch`, `resize(by:)`),
 //   `duplicate` and `remove`. The look area and the pointer surface fill the
 //   safe area under everything: they are added and removed, never moved or
@@ -115,6 +116,8 @@ public struct LayoutEditor: Equatable, Sendable {
 
     /// The Gamepad preset's options (its d-pad and right stick).
     let dpad: OnScreenDpad, rightStick: OnScreenRightStick
+    /// The title's own copies of presets (ControlsState.shipped): each stands in for its preset.
+    let shipped: [OnScreenLayout: ControlLayout]
     /// The game's copies when the editor opened, for `start(from:)`.
     var copies: [OnScreenLayout: ControlLayout]
 
@@ -135,21 +138,24 @@ public struct LayoutEditor: Equatable, Sendable {
     /// What it opened on, for `changed`.
     let opened: Snapshot
 
-    /// Edits `preset` (Off edits Gamepad): the game's copy of it from `copies`, else the preset.
-    public init(preset: OnScreenLayout, copies: [OnScreenLayout: ControlLayout] = [:], dpad: OnScreenDpad = .off,
+    /// Edits `preset` (Off edits Gamepad): the game's copy of it from `copies`, else the title's from `shipped`, else the preset.
+    public init(preset: OnScreenLayout, copies: [OnScreenLayout: ControlLayout] = [:],
+                shipped: [OnScreenLayout: ControlLayout] = [:], dpad: OnScreenDpad = .off,
                 rightStick: OnScreenRightStick = .off, width: Double, height: Double, insets: ControlInsets = .zero) {
         let p = preset == .off ? OnScreenLayout.gamepad : preset
         self.preset = p
         self.copies = copies
+        self.shipped = shipped
         self.dpad = dpad; self.rightStick = rightStick
         self.width = width; self.height = height; self.insets = insets
-        layout = copies[p] ?? p.layout(dpad: dpad, rightStick: rightStick) ?? .gamepad(dpad: dpad, rightStick: rightStick)
+        layout = copies[p] ?? shipped[p] ?? p.layout(dpad: dpad, rightStick: rightStick) ?? .gamepad(dpad: dpad, rightStick: rightStick)
         opened = Snapshot(preset: p, layout: layout)
     }
 
     /// Edits what a game plays with: its layout (Off: Gamepad) and its copies, with its Gamepad options.
     public init(game: GameControls?, state: ControlsState, width: Double, height: Double, insets: ControlInsets = .zero) {
-        self.init(preset: state.layout, copies: game?.layouts ?? [:], dpad: state.dpad, rightStick: state.rightStick,
+        self.init(preset: state.layout, copies: game?.layouts ?? [:], shipped: state.shipped, dpad: state.dpad,
+                  rightStick: state.rightStick,
                   width: width, height: height, insets: insets)
     }
 
@@ -160,7 +166,7 @@ public struct LayoutEditor: Equatable, Sendable {
     public var canUndo: Bool { !undoStack.isEmpty }
     public var canRedo: Bool { !redoStack.isEmpty }
 
-    /// The layout is not the bare preset.
+    /// The layout is not the bare preset (or the title's copy of it).
     public var isEdited: Bool { layout != presetLayout(preset) }
 
     /// Another preset or layout than it opened on (a gesture going on not counted until it ends).
@@ -186,7 +192,8 @@ public struct LayoutEditor: Equatable, Sendable {
     }
 
     /// What Add offers now: a layout has one surface at most, the pointer's tools only with a
-    /// pointer and each once, and a pad stick only while one of the two is not there.
+    /// pointer and each once (no Trackpad in Move & aim, which is always tap to click), and a pad
+    /// stick only while one of the two is not there.
     public var addable: [NewControl] {
         let surface = layout.controls.contains(where: \.isSurface)
         let pointer = layout.controls.contains { $0.kind == .pointer }
@@ -194,6 +201,7 @@ public struct LayoutEditor: Equatable, Sendable {
         return NewControl.allCases.filter { n in
             switch n {
             case .lookArea, .pointer: !surface
+            case .trackpad where preset == .moveAim: false
             case .rightClick, .hover, .scroll, .trackpad: pointer && !tools.contains(n.tool!)
             case .stick: newStick() != nil
             default: true
@@ -466,7 +474,7 @@ public struct LayoutEditor: Equatable, Sendable {
     // MARK: inside
 
     func presetLayout(_ p: OnScreenLayout) -> ControlLayout {
-        p.layout(dpad: dpad, rightStick: rightStick) ?? .gamepad(dpad: dpad, rightStick: rightStick)
+        shipped[p] ?? p.layout(dpad: dpad, rightStick: rightStick) ?? .gamepad(dpad: dpad, rightStick: rightStick)
     }
 
     var snapshot: Snapshot { Snapshot(preset: preset, layout: layout) }

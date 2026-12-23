@@ -68,7 +68,7 @@
 //                              `{}` clears them) as the game's own launch settings,
 //                              as its page does
 //   controls:<title id>        Saves UI_CONTROLS (a PlayportKit GameControls as JSON:
-//                              {"layout":"off"|"gamepad"|"keyboardMouse"|"pointClick","opacity":0.1-1,
+//                              {"layout":"off"|"gamepad"|"keyboardMouse"|"pointClick"|"moveAim","opacity":0.1-1,
 //                              "dpad":"off"|"on","rightStick":"off"|"below"|"above","gyro":{...},
 //                              "layouts":{PRESET:LAYOUT,...}}; `{}` clears them)
 //                              as the game's own controls, as the in-game menu's Controls does;

@@ -88,10 +88,10 @@ final class LayoutEditorSession: ObservableObject {
     /// Game options › Controls › Edit on-screen layout, no game running: the layout the game
     /// would start on (its compatibility default too, as OnScreenControls resolves it), over its art.
     func openOverArt(titleID: String, title: String) {
-        let store = ControlsStore.shared
+        let store = ControlsStore.shared, compat = LaunchSettingsStore.compat.entry(for: titleID)
         open(titleID: titleID, title: title, host: .gameOptions,
              state: ControlsState.resolve(game: store.game(titleID), defaults: store.defaults, controllerConnected: false,
-                                          compat: LaunchSettingsStore.compat.entry(for: titleID)?.controls))
+                                          compat: compat?.controls, shipped: compat?.layouts ?? [:]))
     }
 
     /// Done: what changed saved (the layout and the game's own copy, none when it is the preset; the
@@ -651,7 +651,7 @@ private final class LayoutCanvasView: UIView, UIGestureRecognizerDelegate {
                 old.view.frame = f
                 kept[c.id] = old
             } else {
-                kept[c.id] = (key, Self.container(c, frame: f))
+                kept[c.id] = (key, Self.container(c, frame: f, plain: e.preset == .moveAim))
             }
             controlsLayer.addSubview(kept[c.id]!.view)   // to the front, in order
         }
@@ -660,10 +660,10 @@ private final class LayoutCanvasView: UIView, UIGestureRecognizerDelegate {
     }
 
     /// The control as the game draws it, with the editor's dashed edge.
-    private static func container(_ c: Control, frame f: CGRect) -> UIView {
+    private static func container(_ c: Control, frame f: CGRect, plain: Bool) -> UIView {
         let v = UIView(frame: f)
         v.isUserInteractionEnabled = false
-        v.addSubview(ControlView(control: c, frame: CGRect(origin: .zero, size: f.size)))
+        v.addSubview(ControlView(control: c, frame: CGRect(origin: .zero, size: f.size), plain: plain))
         let dash = CAShapeLayer()
         let surface = c.kind == .lookArea || c.kind == .pointer
         let round = (c.kind == .button && f.width == f.height) || c.kind == .stick

@@ -390,7 +390,7 @@ not that gameplay appeared: inspect the timeline, log and screenshot.
   controller is connected (`--pad` connects one). `--controls ID:JSON` saves a game's
   controls as its in-game Controls panel does (the app's internal `controls:`, run after the
   `--action`s and before `--settings`; `ID:{}` clears): `"layout"` (`off`, `gamepad`,
-  `keyboardMouse`, `pointClick`; left out, the title's compatibility default, else Settings'
+  `keyboardMouse`, `pointClick`, `moveAim`; left out, the title's compatibility default, else Settings'
   Starting layout, `set:controls.startingLayout=keyboardMouse`, else
   Gamepad), `"opacity"`, Gamepad's `"dpad"` and `"rightStick"`, `"gyro"`, `"controllerMap"`,
   `"lookSpeed"` and `"layouts"`, the game's own copies of the presets as the layout editor
@@ -405,6 +405,8 @@ not that gameplay appeared: inspect the timeline, log and screenshot.
   - Point & click: `pointer mode rightClick hover scroll keyboard esc`; the pointer takes a
     point as fractions of the view (`pointer:0.25:0.6`), and a tool's press turns it on or off
     (`touch:hover+pointer:0.5:0.5`).
+  - Move & aim: `pointer move keyboard pause`, and what a game's own copy adds (BALL x PIT:
+    `auto faster slower`); `move.up+pointer:0.6:0.2` moves and aims at once.
   - The touch keyboard, while open (a layout's `keyboard`, `menu:keyboard`): `kb-a`, `kb-1`,
     `kb-f1`, `kb-esc`, `kb-enter`, `kb-space`, `kb-up`, `kb-close`, ...; a tapped `kb-shift`
     (`kb-ctrl`, `kb-alt`) stays down for the next key.

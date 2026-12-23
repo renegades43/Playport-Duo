@@ -6,7 +6,9 @@ Proton-style per-game compatibility settings ([PLA-83](https://linear.app/playpo
 can use. Adds a level to [0073](0073-screen-aspect-ratio.md)'s launch settings.
 Amended by [0091](0091-compat-default-keys-merge.md) (Runtime keys and Graphics options merge
 with the person's own by key) and [0171](0171-on-screen-controls-input-mapping-and-gyro.md) (an
-entry may set `controls`, the game's starting on-screen layout, with or without `settings`).
+entry may set `controls`, the game's starting on-screen layout, with or without `settings`), and
+[0191](0191-move-and-aim-and-a-titles-own-touch-buttons.md) (with `controls`, an entry may carry `layouts`,
+the title's own copies of presets).
 
 ## Context
 

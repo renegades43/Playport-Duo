@@ -155,6 +155,17 @@ final class CompatDefaultsTests: XCTestCase {
             (#"{"titles":{"epic-A":{"reason":"Why."}}}"#, .notAnObject("epic-A.settings")),
             (#"{"titles":{"epic-A":{"controls":"mouse","reason":"Why."}}}"#, .badSetting("epic-A.controls")),
             (#"{"titles":{"epic-A":{"controls":["keyboardMouse"],"reason":"Why."}}}"#, .badSetting("epic-A.controls")),
+            // A title's own layouts are read as a game's saved ones are: no Off, no other version, no bad control, never none.
+            (#"{"titles":{"epic-A":{"settings":{"frameLimit":30},"layouts":{"moveAim":{"version":3,"controls":[]}},"reason":"Why."}}}"#,
+             .badSetting("epic-A.layouts")),
+            (#"{"titles":{"epic-A":{"controls":"moveAim","layouts":{},"reason":"Why."}}}"#, .badSetting("epic-A.layouts")),
+            (#"{"titles":{"epic-A":{"controls":"moveAim","layouts":3,"reason":"Why."}}}"#, .badSetting("epic-A.layouts")),
+            (#"{"titles":{"epic-A":{"controls":"moveAim","layouts":{"off":{"version":3,"controls":[]}},"reason":"Why."}}}"#,
+             .badSetting("epic-A.layouts")),
+            (#"{"titles":{"epic-A":{"controls":"moveAim","layouts":{"moveAim":{"version":2,"controls":[]}},"reason":"Why."}}}"#,
+             .badSetting("epic-A.layouts")),
+            (#"{"titles":{"epic-A":{"controls":"moveAim","layouts":{"moveAim":{"version":3,"controls":[{"id":"a","actions":[],"anchor":"top","x":0,"y":0,"width":9,"height":9}]}},"reason":"Why."}}}"#,
+             .badSetting("epic-A.layouts")),
         ]
         for (json, error) in bad {
             XCTAssertThrowsError(try parse(json), json) { XCTAssertEqual($0 as? CompatDefaultsError, error, json) }
@@ -185,6 +196,41 @@ final class CompatDefaultsTests: XCTestCase {
         XCTAssertEqual(ac.controls, .keyboardMouse)
         XCTAssertEqual(ac.settings, LaunchSettings())
         XCTAssertNil(table.entry(for: "epic-Buffalo")?.controls)
+    }
+
+    /// BALL x PIT moves with W A S D and aims with the mouse: it starts on Move & aim with its own buttons, each one
+    /// press a tap (the game does the toggling), under the person's own layout and copies.
+    func testTheShippedTableGivesBallXPitItsTouchControls() throws {
+        let entry = try XCTUnwrap(CompatDefaults.load(directory: Self.shipped).entry(for: "app-2062430"))
+        XCTAssertEqual(entry.controls, .moveAim)
+        XCTAssertEqual(entry.settings, LaunchSettings())
+        let layout = try XCTUnwrap(entry.layouts[.moveAim])
+        XCTAssertEqual(layout.controls.map(\.id), ["pointer", "move", "pause", "faster", "slower", "auto"])
+        XCTAssertEqual(["pause", "faster", "slower", "auto"].map { layout.control($0)?.actions },
+                       [[.key(0x1B, [])], [.key(0xBB, [])], [.key(0xBD, [])], [.key(0x46, [])]])
+        XCTAssertEqual(Set(layout.controls.map(\.behaviour)), [.hold])
+        // The parts it shares with the preset stay the preset's.
+        for id in ["pointer", "move", "pause"] { XCTAssertEqual(layout.control(id), ControlLayout.moveAim().control(id), id) }
+
+        func drawn(_ game: GameControls?, _ defaults: ControlsDefaults = ControlsDefaults()) -> ControlLayout? {
+            ControlsState.resolve(game: game, defaults: defaults, controllerConnected: false, compat: entry.controls,
+                                  shipped: entry.layouts).drawnLayout
+        }
+        XCTAssertEqual(drawn(nil), layout)
+        XCTAssertEqual(drawn(nil, ControlsDefaults(startingLayout: .gamepad)), layout)
+        XCTAssertEqual(drawn(GameControls(layout: .moveAim, opacity: 0.3)), layout)
+        XCTAssertEqual(drawn(GameControls(layout: .gamepad)), .gamepad())
+        XCTAssertNil(drawn(GameControls(layout: .off)))
+        var mine = layout
+        mine.controls.removeLast()
+        XCTAssertEqual(drawn(GameControls(layouts: [.moveAim: mine])), mine)
+        // A Point & click layout made by hand stays that game's until another is chosen.
+        var byHand = ControlLayout.pointClick()
+        byHand.controls.removeLast()
+        XCTAssertEqual(drawn(GameControls(layout: .pointClick, layouts: [.pointClick: byHand])), byHand)
+        // Any other game's Move & aim is the preset.
+        XCTAssertEqual(ControlsState.resolve(game: GameControls(layout: .moveAim), defaults: ControlsDefaults(),
+                                             controllerConnected: false).drawnLayout, .moveAim())
     }
 
     /// The person's own choice, then the compatibility default, then Settings, then Playport's.
