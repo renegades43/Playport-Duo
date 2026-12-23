@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Playport <dev@playport.invalid>
+Date: Wed, 23 Dec 2026 00:33:15 +0000
+Subject: [PATCH] ntdll: may a thread be held as it leaves an alert wait
+
+ios_alert_wait_can_hold() tells wine-unix 0210 whether the calling thread,
+suspended while it slept in NtWaitForAlertByThreadId, may be stopped as it
+leaves. It may not where FEX made the wait or holds a lock, since the
+suspender may need FEX before it resumes anyone (PLA-93). The tests are the
+server's safe-point tests, with the frame chain followed to the wait's
+real caller.
+
+Class: upstream-bug
+Evidence: docs/evidence/2026-12-22-suspended-alert-wait.md
+Offered-upstream: no; signal delivery is the iOS port's
+---
+ build/ntdll-unix/signal_arm64_ios.c | 39 +++++++++++++++++++++++++++++
+ 1 file changed, 39 insertions(+)
+
+diff --git a/build/ntdll-unix/signal_arm64_ios.c b/build/ntdll-unix/signal_arm64_ios.c
+index 826c642..8dc108c 100644
+--- a/build/ntdll-unix/signal_arm64_ios.c
++++ b/build/ntdll-unix/signal_arm64_ios.c
+@@ -9000,6 +9000,45 @@ void ios_alert_wait_end( void )
+     __atomic_store_n( &arm64_thread_data( get_thread_data() )->in_alert_wait, FALSE, __ATOMIC_RELEASE );
+ }
+ 
++/* Playport: may the calling thread be stopped as it leaves
++ * NtWaitForAlertByThreadId? Yes, unless FEX made the wait or holds a lock: its
++ * suspender may need FEX before it resumes anyone (PLA-93). These are the
++ * server's safe-point tests (mach_ios.c, rs_at_safe_point), with the frame
++ * chain followed to the wait's real caller, because FEX's std::mutex waits
++ * through several ntdll functions. The chain leaves the pool's image copies at
++ * an x86-64 caller, whose image has no copy. A chain that cannot be read
++ * answers no, and the server's deferred hold stops the thread as before. */
++BOOL ios_alert_wait_can_hold(void)
++{
++    extern int ios_jit_pool_image_kind( uintptr_t pc );
++    enum { IMAGE_NONE, IMAGE_FEX };   /* ios_jit_pool_image_kind's (virtual_ios.c) */
++    struct thread_data *data = get_thread_data();
++    struct syscall_frame *frame = get_syscall_frame( data );
++    TEB *teb = data->teb;
++    CHPE_V2_CPU_AREA_INFO *cpu_area;
++    ULONG64 ret, record[2];
++    int i, kind;
++
++    if (!teb || !frame) return FALSE;
++    cpu_area = teb->ChpeV2CpuAreaInfo;
++    if (*(ULONG *)((char *)teb + 0x16f0) || *(ULONG *)((char *)teb + 0x16c8) ||
++        *(ULONG64 *)((char *)teb + 0x16e8) || (cpu_area && cpu_area->InSyscallCallback))
++        return FALSE;
++    ret = frame->lr;
++    record[0] = frame->fp;
++    for (i = 0; i < 16; i++)
++    {
++        if (!ret) return FALSE;
++        if ((kind = ios_jit_pool_image_kind( ret )) == IMAGE_FEX) return FALSE;
++        if (kind == IMAGE_NONE) return TRUE;
++        if (!record[0] || (record[0] & 7) ||
++            !abort_read( (void *)(ULONG_PTR)record[0], record, sizeof(record) ))
++            return FALSE;
++        ret = record[1];
++    }
++    return FALSE;
++}
++
+ 
+ /***********************************************************************
+  *           ios_abort_thread_in_guest_code

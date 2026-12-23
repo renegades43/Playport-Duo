@@ -991,6 +991,22 @@ void ppsync_freeze( unsigned int tid, int on )
     }
 }
 
+int ppsync_is_frozen( unsigned int tid )
+{
+    struct pps_tstate *t = tstate_of( tid, 0 );
+    return t && atomic_load( &t->frozen );
+}
+
+int ppsync_hold( unsigned int tid )
+{
+    struct pps_tstate *t = tstate_of( tid, 0 );
+    if (!t || !atomic_load( &t->frozen )) return 0;
+    if (!wait_thawed( t )) return 1;
+    atomic_store( &t->kicked, 0 );
+    count( &t->cancels );
+    return -1;
+}
+
 void ppsync_thread_gone( unsigned int tid )
 {
     struct pps_tstate *t = tstate_of( tid, 0 );

@@ -440,6 +440,47 @@ static void test_freeze(void)
     close( w.fds[0] ); close( w.fds[1] );
 }
 
+struct hold_arg { atomic_int done; int ret; };
+
+static void *holder( void *p )
+{
+    struct hold_arg *h = p;
+    h->ret = ppsync_hold( 0x304 );
+    atomic_store( &h->done, 1 );
+    return NULL;
+}
+
+/* A thread leaving a wait that is not ppsync's (NtWaitForAlertByThreadId). */
+static void test_hold(void)
+{
+    struct hold_arg h = { 0 };
+    pthread_t t;
+
+    CHECK( ppsync_hold( 0x304 ) == 0 );                  /* not suspended: goes on */
+    ppsync_kick( 0x304 );
+    CHECK( ppsync_hold( 0x304 ) == 0 );                  /* and leaves a kick for its next wait */
+
+    CHECK( !ppsync_is_frozen( 0x304 ) );
+    ppsync_freeze( 0x304, 1 );
+    CHECK( ppsync_is_frozen( 0x304 ) );
+    CHECK( ppsync_hold( 0x304 ) == -1 );                 /* the APC goes first */
+    pthread_create( &t, NULL, holder, &h );              /* the kick was taken: it holds now */
+    sleep_ms( 30 );
+    CHECK( !atomic_load( &h.done ) );
+    ppsync_freeze( 0x304, 0 );
+    pthread_join( t, NULL );
+    CHECK( h.ret == 1 );
+
+    atomic_store( &h.done, 0 );                          /* a killed thread is let go */
+    ppsync_freeze( 0x304, 1 );
+    pthread_create( &t, NULL, holder, &h );
+    sleep_ms( 30 );
+    CHECK( !atomic_load( &h.done ) );
+    ppsync_thread_gone( 0x304 );
+    pthread_join( t, NULL );
+    CHECK( h.ret == 1 );
+}
+
 static void test_handoff(void)
 {
     int e = event( 0, 1 ), f = event( 0, 0 ), fd;
@@ -691,6 +732,7 @@ int main(void)
     test_kick();
     test_sleep();
     test_freeze();
+    test_hold();
     test_handoff();
     test_handoff_leaks();
     test_stress();

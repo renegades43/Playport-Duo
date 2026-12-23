@@ -59,6 +59,11 @@ The unix stage copies this directory into the Madeira tree as `build/ppsync`
     result instead, and takes the kick at its next wait. Every thaw makes a
     waiter look at its objects again (`thaws`), because wakers pass over a
     frozen waiter.
+  - `ppsync_hold(tid)`: `NtWaitForAlertByThreadId` (critical sections, SRW
+    locks, condition variables, `WaitOnAddress`) sleeps on its own word, not
+    in ppsync, so the thread calls this as it leaves that wait. A frozen thread
+    blocks there until a thaw; a kick lets it run its APC, then it holds again
+    (wine-unix 0210, madeira-unix 0302).
   - `ppsync_thread_gone(tid)`: thaw and kick.
 - **Polls.** A zero-timeout wait on one object that is not ready is answered
   without a lock. One load is the object's state at one instant, and the alert,

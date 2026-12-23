@@ -15,6 +15,14 @@
  *                         zero. A frozen waiter is never satisfied, as a
  *                         suspended thread's server wait is never woken; a
  *                         frozen thread leaving a wait blocks until thawed.
+ *   ppsync_is_frozen( tid )
+ *                         whether it is suspended now.
+ *   ppsync_hold( tid )    called by thread `tid' itself as it leaves a wait
+ *                         ppsync does not make (NtWaitForAlertByThreadId):
+ *                         blocks while it is frozen. Returns 0 when it was
+ *                         not frozen, 1 once thawed, -1 when a kick came
+ *                         first: the kick is taken, so the caller makes the
+ *                         server call that runs the APC, then holds again.
  *   ppsync_thread_gone( tid )
  *                         the thread is dead to the server: thaw and kick it.
  *                         The kick stays on the id's record, so a new thread
@@ -49,6 +57,8 @@ extern int  ppsync_take( unsigned int tid, unsigned int handle, unsigned int *ac
 
 extern void ppsync_kick( unsigned int tid );
 extern void ppsync_freeze( unsigned int tid, int frozen );
+extern int  ppsync_is_frozen( unsigned int tid );
+extern int  ppsync_hold( unsigned int tid );
 extern void ppsync_thread_gone( unsigned int tid );
 
 /* Counters for tests and the periodic [ppsync] line. */

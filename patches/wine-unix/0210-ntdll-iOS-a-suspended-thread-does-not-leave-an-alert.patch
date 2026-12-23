@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Playport <dev@playport.invalid>
+Date: Wed, 23 Dec 2026 00:33:15 +0000
+Subject: [PATCH] ntdll: iOS: a suspended thread does not leave an alert wait
+
+SuspendThread's Mach hold is deferred while its target sleeps in host code,
+and retried every 1 to 32 ms. ppsync freezes a suspended thread in its own
+waits, but NtWaitForAlertByThreadId (behind condition variables, SRW locks,
+critical sections and WaitOnAddress) sleeps on a futex word of its own. A
+thread woken there ran game code until the next retry, while its suspender
+took it to be stopped.
+
+BALL x PIT (Unity, IL2CPP) crashed so 3.5 s into both plays of a report: with
+the threads stopped, IL2CPP's liveness pass sets bit 0 of each object's class
+pointer, and two worker threads the game had suspended called a virtual
+method through such a pointer.
+
+The wait now holds a suspended thread before it returns, until it is resumed,
+as upstream's SIGUSR1 handler keeps it in the wait. A system APC still runs.
+
+Class: upstream-bug
+Evidence: docs/evidence/2026-12-22-suspended-alert-wait.md
+Offered-upstream: no; signal delivery is the iOS port's
+---
+ dlls/ntdll/unix/sync.c | 32 ++++++++++++++++++++++++++++++++
+ 1 file changed, 32 insertions(+)
+
+diff --git a/dlls/ntdll/unix/sync.c b/dlls/ntdll/unix/sync.c
+index 2d94914..4dd7a23 100644
+--- a/dlls/ntdll/unix/sync.c
++++ b/dlls/ntdll/unix/sync.c
+@@ -5240,6 +5240,32 @@ void ios_wake_killed_thread_alert( HANDLE tid )
+     if (!InterlockedExchange( &block[idx].futex, 1 )) futex_wake_one( &block[idx].futex );
+ #endif
+ }
++
++#if defined(USE_FUTEX) && defined(HAVE_LINUX_NTSYNC_H)
++/* Playport: a suspended thread does not leave this wait. No signal stops it on
++ * iOS, and the server's Mach hold is deferred while it sleeps in host code, so a
++ * thread woken here (a condition variable, WaitOnAddress, a critical section)
++ * ran game code until the hold's next retry while its suspender took it to be
++ * stopped. ppsync knows which threads are suspended (ppsync_freeze) and holds
++ * this one as it holds a thread in its own waits. A kick is a system APC,
++ * which a suspended thread still runs. */
++extern BOOL ios_alert_wait_can_hold(void);
++
++static void ios_alert_wait_hold(void)
++{
++    static const LARGE_INTEGER zero;
++    static LONG count;
++    unsigned int tid = get_thread_data()->tid;
++    LONG n;
++    int ret;
++
++    if (!ppsync_is_frozen( tid ) || !ios_alert_wait_can_hold()) return;
++    if ((n = InterlockedIncrement( &count )) <= 64)
++        dprintf( 2, "[real-susp] alert-wait hold #%d tid=%04x\n", (int)n, tid );
++    while ((ret = ppsync_hold( tid )))
++        if (ret < 0) server_wait( NULL, 0, SELECT_INTERRUPTIBLE, &zero );
++}
++#endif
+ #endif
+ 
+ /***********************************************************************
+@@ -5358,6 +5384,9 @@ NTSTATUS WINAPI NtWaitForAlertByThreadId( const void *address, const LARGE_INTEG
+                 if (ios_marked && ios_alert_unix_n < 120) { InterlockedIncrement( &ios_alert_unix_n );
+                     ERR( "[alert-unix] tid=%04x -> TIMEOUT\n",
+                          (int)(ULONG_PTR)NtCurrentTeb()->ClientId.UniqueThread ); }
++#ifdef HAVE_LINUX_NTSYNC_H
++                ios_alert_wait_hold();
++#endif
+                 return STATUS_TIMEOUT;
+             }
+         }
+@@ -5398,6 +5427,9 @@ NTSTATUS WINAPI NtWaitForAlertByThreadId( const void *address, const LARGE_INTEG
+                      ios_alert_ring[(pos-7)&(IOS_ALERT_RING-1)] >> 16, ios_alert_ring[(pos-7)&(IOS_ALERT_RING-1)] & 0xffff );
+             }
+         }
++#ifdef HAVE_LINUX_NTSYNC_H
++        ios_alert_wait_hold();
++#endif
+         return STATUS_ALERTED;
+     }
+ #elif defined(HAVE_KQUEUE)
