@@ -33,5 +33,7 @@ jobs:
                   e = json.loads(z.read(n))["titles"]["app-2062430"]
                   print("BALLXPIT", n, e["controls"], [c["id"] for c in e["layouts"]["moveAim"]["controls"]])
           i = plistlib.loads(z.read(a + "Info.plist"))
-          print("LAYOUT in app:", b"Move & aim" in z.read(a + i["CFBundleExecutable"]))
+          exe = z.read(a + i["CFBundleExecutable"])
+          for t in (b"Point & click", b"Move & aim", b"pointClick", b"moveAim", b"aimsByTouch", b"plainFace", b"padConnected"):
+              print("FIND", t.decode(), exe.count(t))
           PY
