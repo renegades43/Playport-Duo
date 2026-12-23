@@ -19,8 +19,8 @@ jobs:
       contents: write
       actions: read
     env:
-      TAG: duo-test-0.5.15.4-b10
-      REVISION: 130cbf089742edcea53585dd107362db44341690
+      TAG: duo-test-0.5.15.5-b11
+      REVISION: 2758376eb987ed82406013b7012e47b4fcc73292
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -31,13 +31,13 @@ jobs:
         run: |
           set -euo pipefail
           root="repos/$GITHUB_REPOSITORY"
-          gh api "$root/actions/runs/51399697795" | jq -e --arg revision "$REVISION" '
+          gh api "$root/actions/runs/51419574434" | jq -e --arg revision "$REVISION" '
             .head_sha==$revision and .head_branch=="touch-move-aim" and .conclusion=="success"'
-          gh api "$root/actions/artifacts/17695234552" | jq -e --arg revision "$REVISION" '
-            .workflow_run.head_sha==$revision and .workflow_run.id==51399697795 and .expired==false'
-          gh api "$root/actions/artifacts/17695234552/zip" > build.zip
+          gh api "$root/actions/artifacts/17716617257" | jq -e --arg revision "$REVISION" '
+            .workflow_run.head_sha==$revision and .workflow_run.id==51419574434 and .expired==false'
+          gh api "$root/actions/artifacts/17716617257/zip" > build.zip
           unset GH_TOKEN
-          echo 'd92b1a4d939036ff8d4f47aa016f8bc51234a86acd85d7a2f67c84689244eb17  build.zip' | sha256sum -c -
+          echo 'ce89337e125d9e0eae40cbafcd756013fe64fae89d1504a4cb832447bd584a7a  build.zip' | sha256sum -c -
           unzip -q build.zip 'Playport-Duo-*' Playport-Duo.entitlements REVISION.txt -d built
           python3 .github/duo/test_feed.py
           python3 .github/duo/cellular_source.py
@@ -57,7 +57,7 @@ jobs:
           id=$(jq -r --arg tag "$TAG" '.[][] | select(.tag_name==$tag) | .id' prior.json)
           if [[ -z "$id" ]]; then
             id=$(gh api -X POST "$api" -f tag_name="$TAG" -f target_commitish="$REVISION" \
-              -F draft=true -F prerelease=true -f name="Playport Duo Test · Touch controls 0.5.15.4 build 10" \
+              -F draft=true -F prerelease=true -f name="Playport Duo Test · Touch controls 0.5.15.5 build 11" \
               -f body="$(cat notes.md)" --jq .id)
           fi
           [[ "$id" =~ ^[0-9]+$ ]]

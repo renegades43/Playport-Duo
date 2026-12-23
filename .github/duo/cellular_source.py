@@ -7,18 +7,18 @@ import tarfile
 
 from assemble import BUNDLE, URL, digest, listing, require
 
-TAG = "duo-test-0.5.15.4-b10"
-REVISION = "130cbf089742edcea53585dd107362db44341690"
-IPA = "Playport-Duo-0.5.15.4-Touch-b10.ipa"
+TAG = "duo-test-0.5.15.5-b11"
+REVISION = "2758376eb987ed82406013b7012e47b4fcc73292"
+IPA = "Playport-Duo-0.5.15.5-Touch-b11.ipa"
 SOURCE = "Playport-Duo-source.tar.gz"
-HASH = "0f20cda815cf74858b30b9e75e60a43b0f63eaa303323de5d2bc3457289e3722"
-SOURCE_HASH = "158fa63fbc89213114dab28dbbfe890393a28cb0aca6262004cfd1c1ec85b178"
+HASH = "c3a9aa7fcc0d8c806ff6da064ccd100d74092d2378313b42254a81eaaccbf7f2"
+SOURCE_HASH = "ee631f2d24e3a614cfcdbbdd4adae39a45ad48d99763798220d06a652584c5c4"
 FEED = "https://raw.githubusercontent.com/renegades43/Playport-Duo/feather-test/source.json"
-NOTES = ("Touch controls test · 0.5.15.4 build 10. New in BALL x PIT: Auto, +, − and pause sit in one column, in from the "
-         "edge. A finger near the bottom of the screen aims up the field instead of flat to the side. The first tap on an "
-         "upgrade shows its stats and a second tap picks it, so every menu in this game takes two taps. Aiming no longer "
-         "shoots by itself: turn Auto on. If you saved your own controls for this game, reset them to get the new buttons. "
-         "New for The Witcher 3: a fix for the short pause about every 30 seconds. Not tested on a phone yet. "
+NOTES = ("Touch controls test · 0.5.15.5 build 11. New in BALL x PIT: one tap picks, in every menu. To read an upgrade "
+         "first, hold a finger on it; letting go picks nothing. Pause, +, − and Auto now sit at the right edge, fully on the "
+         "screen. Aiming doesn’t shoot by itself: turn Auto on. A finger near the bottom of the screen aims up the field. "
+         "If you saved your own controls for this game, reset them to get the new buttons. Not tested on a phone yet. "
+         "From build 10: a fix for the short pause about every 30 seconds in The Witcher 3. "
          "From build 7: a fix for BALL x PIT crashing while it loads. In DirectX 9 to 11 games, objects are left out for a "
          "moment while their shader compiles, so some may appear late the first time you see them. The Witcher 3 (DX11) runs "
          "at 720p. "
@@ -28,14 +28,14 @@ NOTES = ("Touch controls test · 0.5.15.4 build 10. New in BALL x PIT: Auto, +, 
 
 def feed(ipa):
     require(digest(ipa) == HASH, "Wrong cellular IPA")
-    source = listing(ipa, "0.5.15.4", REVISION)
+    source = listing(ipa, "0.5.15.5", REVISION)
     app = source["apps"][0]
     item = app["versions"][0]
-    require(item["buildVersion"] == "10" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
+    require(item["buildVersion"] == "11" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
     source.update(name="Playport Duo Test", identifier=BUNDLE + ".source.test",
                   website=f"{URL}/releases/tag/{TAG}")
     download = f"{URL}/releases/download/{TAG}/{IPA}"
-    item.update(downloadURL=download, date="2026-12-23T19:02:30Z", localizedDescription=NOTES)
+    item.update(downloadURL=download, date="2026-12-23T23:19:13Z", localizedDescription=NOTES)
     app.update(name="Playport Duo Test", versionDate=item["date"], downloadURL=download,
                buildVersion=item["buildVersion"], versionDescription=NOTES,
                localizedDescription="Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. " + NOTES)
