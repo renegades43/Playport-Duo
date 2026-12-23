@@ -313,6 +313,7 @@ final class InGameMenu: ObservableObject {
         editingDisplay = false
         isOpen = false
         paused = false
+        PacedMetalLayer.skipFrameGap()
         HostIO.sessionControl(Int(PP_CONTROL_RESUME), "resume")
         HostIO.shared.releaseGuest()
         Self.log("closed; back to \(TitleLaunch.shared.title)")

@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Playport authors <dev@playport.dev>
+Date: Wed, 23 Dec 2026 19:55:00 +0000
+Subject: [PATCH 161/161] kk: SSA temporaries without an initial value, integer
+ compares unwrapped
+
+The initialiser half of decision 0185, and one more cost of the same kind:
+
+- Every SSA temporary was declared as "T tN = T(0);". It is assigned before
+  every use, so the zero is never read, but Metal's compiler pays for the
+  store: without it two 0.5-0.8 MB RDR2 kernels built in 26-43 % less time
+  on the host. Registers (rN) keep their zero: a phi's undefined source
+  leaves one unassigned on some paths, where a read must stay harmless.
+- Workaround 14 wrapped every comparison in a block of its own with
+  math_mode(safe), for NaN. An integer comparison has no NaN, so only
+  floating-point ones are wrapped now.
+
+Declarations stay at the top of the function, so a value carried round a
+loop keeps its lifetime. Protium's patch for the same cost
+(github.com/0xLeathery/protium pull request 18, MIT as Mesa is), where the
+integer comparison change comes from, also moves them into the narrowest
+scope; that part is not taken.
+
+Class: feature
+Evidence: docs/evidence/2026-12-23-cheaper-msl.md (host: mock Metal bridge; no phone run)
+Offered-upstream: no (the initialisers are upstream merge request 45954)
+---
+ src/kosmickrisp/compiler/nir_to_msl.c | 15 +++++++++------
+ 1 file changed, 9 insertions(+), 6 deletions(-)
+
+diff --git a/src/kosmickrisp/compiler/nir_to_msl.c b/src/kosmickrisp/compiler/nir_to_msl.c
+index a1c9cf7..7b071dd 100644
+--- a/src/kosmickrisp/compiler/nir_to_msl.c
++++ b/src/kosmickrisp/compiler/nir_to_msl.c
+@@ -2138,11 +2138,15 @@ alu_fp_math_mode_pragma(struct nir_to_msl_ctx *ctx, const nir_alu_instr *alu)
+    }
+ 
+    /* KK_WORKAROUND_14 Since comparison operations must always preserve NANs,
+-    * this is always applied */
++    * this is always applied to floating-point comparisons */
+    if (!(ctx->disabled_workarounds & BITFIELD64_BIT(14))) {
+       bool is_min_max_sz = (alu->op == nir_op_fmin || alu->op == nir_op_fmax) &&
+                            (fp_math_ctrl & nir_fp_preserve_signed_zero);
+-      if (is_min_max_sz || nir_alu_instr_is_comparison(alu))
++      bool is_fp_comparison =
++         nir_alu_instr_is_comparison(alu) &&
++         nir_alu_type_get_base_type(nir_op_infos[alu->op].input_types[0]) ==
++            nir_type_float;
++      if (is_min_max_sz || is_fp_comparison)
+          return "safe";
+    }
+ 
+@@ -2579,10 +2583,9 @@ predeclare_ssa_values(struct nir_to_msl_ctx *ctx, nir_function_impl *impl)
+             const char *type = msl_type_for_def(ctx->types, def);
+             if (!type)
+                continue;
+-            if (msl_def_is_sampler(ctx, def)) {
+-               P_IND(ctx, "%s t%u;\n", type, def->index);
+-            } else
+-               P_IND(ctx, "%s t%u = %s(0);\n", type, def->index, type);
++            /* No initial value: an SSA value is assigned before every use, and
++             * the store costs Metal's compiler time in large shaders. */
++            P_IND(ctx, "%s t%u;\n", type, def->index);
+          }
+       }
+    }

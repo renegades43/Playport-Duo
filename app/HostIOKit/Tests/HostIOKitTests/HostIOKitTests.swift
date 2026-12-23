@@ -390,6 +390,35 @@ final class FramePacerTests: XCTestCase {
     }
 }
 
+final class FrameSummaryTests: XCTestCase {
+    func testAMinuteWithOneStallReadsAsItsFiguresThenStartsOver() {
+        var f = FrameSummary()
+        XCTAssertNil(f.take())
+        // 297 frames of 20.5 ms, one of 250 ms, two of 60 ms.
+        var t = 5.0
+        f.presented(at: t)
+        for ms in [Double](repeating: 20.5, count: 297) + [250, 60, 60] {
+            t += ms / 1000
+            f.presented(at: t)
+        }
+        XCTAssertEqual(f.take(), "300 in 6 s, avg 46.5 FPS, 99% under 21 ms, longest 250 ms, 3 over 50 ms, 1 over 100 ms")
+        XCTAssertNil(f.take())
+        // The gap across two lines still counts.
+        f.presented(at: t + 2)
+        XCTAssertEqual(f.take(), "1 in 2 s, avg 0.5 FPS, 99% under 1001 ms, longest 2000 ms, 1 over 50 ms, 1 over 100 ms")
+    }
+
+    func testAPauseIsNotAFrame() {
+        var f = FrameSummary()
+        f.presented(at: 1)
+        f.presented(at: 1.0305)
+        f.skipGap()
+        f.presented(at: 60)
+        f.presented(at: 60.0305)
+        XCTAssertEqual(f.take(), "2 in 0 s, avg 32.8 FPS, 99% under 31 ms, longest 31 ms, 0 over 50 ms, 0 over 100 ms")
+    }
+}
+
 final class PresentRateTests: XCTestCase {
     func testSteadyFramesReadAsTheirRateAndInterval() {
         var r = PresentRate()

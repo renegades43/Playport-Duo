@@ -94,7 +94,7 @@ final class WineHostRuntime: @unchecked Sendable {
 
     #if PLAYPORT_RELEASE
     /// A release build's runtime logs only what the runtime itself calls an
-    /// error, and measures nothing (decision 0009). The switches are the ones
+    /// error, and measures only shader compiles (decision 0009). The switches are the ones
     /// the Hollow Knight measurements ran with (MADEIRA_QUIET, WINEDEBUG=-all),
     /// plus MADEIRA_NO_DIAGNOSTICS (patches/madeira-unix 0018, patches/dxmt
     /// 0005, 0007), DXMT's own level, and Proton's defaults for DXVK and
@@ -109,6 +109,9 @@ final class WineHostRuntime: @unchecked Sendable {
         setenv("DXVK_LOG_LEVEL", "none", 0)      // DXVK (d3d9, d3d11 on Vulkan), as Proton
         setenv("VKD3D_DEBUG", "none", 0)         // vkd3d-proton (d3d12), as Proton
         setenv("VKD3D_SHADER_DEBUG", "none", 0)  // its shader compiler, as Proton
+        // Shader compile times in a problem report: a line per Metal build over 20 ms and the
+        // totals every 64 shaders ([kk-compile], mesa 0016), written where the build ran.
+        setenv("MESA_KK_DEBUG", "compile", 0)
     }
     #endif
 

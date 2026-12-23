@@ -267,6 +267,7 @@ final class HostIO {
     // MARK: lifecycle
 
     private func handle(_ event: LifecycleEvent) {
+        if event == .enterForeground { PacedMetalLayer.skipFrameGap() }
         let actions = lifecycle.handle(event)
         if event == .resignActive {
             motion.reset()
@@ -870,6 +871,18 @@ final class PacedMetalLayer: CAMetalLayer {
         presents.withLock { $0.reading(now: CACurrentMediaTime()) }
     }
 
+    private static let summary = OSAllocatedUnfairLock(initialState: FrameSummary())
+
+    /// The `title: frames:` line of the frames since the last one, nil when none were shown.
+    static func takeFrameSummary() -> String? {
+        summary.withLock { $0.take() }.map {
+            "frames: \($0), thermal \(ThermalLog.name(ProcessInfo.processInfo.thermalState))"
+        }
+    }
+
+    /// The game was paused or in the background: the time to its next frame is not counted.
+    static func skipFrameGap() { summary.withLock { $0.skipGap() } }
+
     /// The associated-object key KosmicKrisp hangs a drawable texture's
     /// readable source under (mtl_drawable_texture_set_readable_source).
     nonisolated(unsafe) private static let readableSourceKey =
@@ -931,6 +944,7 @@ final class PacedMetalLayer: CAMetalLayer {
         drawable?.addPresentedHandler { d in
             if d.presentedTime > 0 {
                 Self.presents.withLock { $0.presented(at: d.presentedTime) }
+                Self.summary.withLock { $0.presented(at: d.presentedTime) }
                 if let then = Self.firstPresent.withLockUnchecked({ h in defer { h = nil }; return h }) { then() }
             }
             guard let t = (d as? CAMetalDrawable)?.texture else { return }

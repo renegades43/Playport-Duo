@@ -26,7 +26,7 @@ do at start.
 | Result screen | the driver's result line, the exit code and the helper's JIT failure | a plain explanation and what to do |
 | Account tab | the last token renewal's raw result | not shown |
 | Game pages | state, developer, size, build, Steam app ID, `C:\Games` folder, executable, last played, the cohort's note, raw verify and launch-plan errors | state, developer, size, last played; failures worded without internals (the reason goes to the log) |
-| Runtime switches set at start | none | `MADEIRA_QUIET=1`, `MADEIRA_NO_DIAGNOSTICS=1`, `WINEDEBUG=-all`, `DXMT_LOG_LEVEL=error` |
+| Runtime switches set at start | none | `MADEIRA_QUIET=1`, `MADEIRA_NO_DIAGNOSTICS=1`, `WINEDEBUG=-all`, `DXMT_LOG_LEVEL=error`, `MESA_KK_DEBUG=compile` (2026-12-23) |
 | Log | `Documents/s1-host.log` (and `steam-drive.log`), appended with no limit | `Documents/playport.log` only, at most 4 MB per session, one older file kept |
 
 The Swift code tells them apart with the compile condition
@@ -58,6 +58,15 @@ record depends on it.
   [dxmt 0007](../../patches/dxmt/0007-dxmt-report-no-memory-census-when-MADEIRA_NO_DIAGNOS.patch)
   skips the port's memory census, which logs at error level. `MADEIRA_QUIET`
   stops none of these, and `perf-run.py` needs them in a dev build.
+- **What it measures (2026-12-23).** A problem report had no figure to judge a speed change by, so
+  two things are logged, neither from a thread the game waits on for the line's sake:
+  - `title: frames:`, once a minute and at the end, from the launch's own thread
+    (`HostIOKit/FrameSummary.swift`): frames, average rate, the time 99 % of them stayed under, the
+    longest, how many took over 50 and 100 ms, and the thermal state. Time paused or in the
+    background is left out.
+  - `[kk-compile]` (`MESA_KK_DEBUG=compile`, mesa 0016, 0052): one line per Metal build over 20 ms,
+    and totals every 64 shaders. The building thread writes it, after a build that already took
+    longer than the line does. Vulkan path only.
 - **Size.** At launch, a `playport.log` over 2 MB becomes
   `playport.previous.log`. Within a session the log stops at 4 MB. The app's
   own appends and `host_log.c` check the size before they write. A watchdog

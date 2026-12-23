@@ -644,6 +644,7 @@ enum LaunchCoordinator {
                         refuseGameSocialClubRestart: refuseGameSocialClubRestart)
         }
         var sampled = Date.distantPast
+        var framesLogged = Date()
         while true {
             // In 2 s slices, so the pool's use is logged as it grows; in 1 s slices while a
             // launcher end reads the footprint (decision 0130), the pool still every 2 s.
@@ -661,6 +662,11 @@ enum LaunchCoordinator {
             if Date().timeIntervalSince(sampled) >= 1.9 {
                 sampled = Date()
                 pool.sample()
+            }
+            // Once a minute, from this thread: a line from a game thread could hold a frame up.
+            if Date().timeIntervalSince(framesLogged) >= 60 {
+                framesLogged = Date()
+                if let line = PacedMetalLayer.takeFrameSummary() { log(line) }
             }
             if let t = pool.exhaustedAt, Date().timeIntervalSince(t) >= pool.grace {
                 // The restart that follows the launch ends it (decisions 0022, 0030, 0112).
@@ -1099,6 +1105,7 @@ enum LaunchCoordinator {
         }
 
         func end(_ outcome: Outcome, mark: (String) -> Void) -> Outcome {
+            if let line = PacedMetalLayer.takeFrameSummary() { LaunchCoordinator.log(line) }
             if let limits = Self.readLimits() { mark(limits.line) }
             let band = Self.readBand()
             if let band { mark(band.line) }
