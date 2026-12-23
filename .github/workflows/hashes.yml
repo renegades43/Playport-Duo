@@ -1,0 +1,37 @@
+# Throwaway: print build 8's hashes and check what is inside it. Reads only; the branch is deleted afterwards.
+name: Build 8 hashes (temporary)
+on:
+  push:
+    branches: [tmp-build8-hashes]
+permissions:
+  actions: read
+jobs:
+  hashes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17639098353/zip" > build.zip
+          unset GH_TOKEN
+          echo '52e640a0d46d09a9935c86fd9726d76c459eeb25eaaf12ef6ffdd4baee167259  build.zip' | sha256sum -c -
+          unzip -q build.zip -d built && cd built
+          sha256sum -c SHA256SUMS
+          stat -c 'SIZE %s %n' *
+          sha256sum * | sed 's/^/HASH /'
+          echo "REVISION $(cat REVISION.txt)"
+          python3 - <<'PY'
+          import json, plistlib, zipfile
+          z = zipfile.ZipFile("Playport-Duo-unsigned.ipa"); a = "Payload/S1Probe.app/"
+          for p in (a, a + "PlugIns/PlayportJIT.appex/"):
+              i = plistlib.loads(z.read(p + "Info.plist"))
+              print("PLIST", i["CFBundleIdentifier"], i["CFBundleShortVersionString"], i["CFBundleVersion"], i["MinimumOSVersion"])
+          for n in z.namelist():
+              if n.endswith("compat-defaults.json"):
+                  e = json.loads(z.read(n))["titles"]["app-2062430"]
+                  print("BALLXPIT", n, e["controls"], [c["id"] for c in e["layouts"]["moveAim"]["controls"]])
+          i = plistlib.loads(z.read(a + "Info.plist"))
+          print("LAYOUT in app:", b"Move & aim" in z.read(a + i["CFBundleExecutable"]))
+          PY
