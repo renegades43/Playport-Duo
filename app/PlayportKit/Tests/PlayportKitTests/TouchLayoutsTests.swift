@@ -93,11 +93,16 @@ final class TouchLayoutsTests: XCTestCase {
                         fixed.append(t)
                     }
                 }
-                // Off the edge a thumb has to stretch to, and out of an iPhone Duo's rounded corners.
+                // Whole and out of an iPhone Duo's rounded corners: BALL x PIT's at the side edge, the preset's off it.
                 if layout.control("move")?.label == "Move", layout.control("pause") != nil {
+                    let own = layout == ballXPit
                     for t in fixed {
-                        XCTAssertGreaterThanOrEqual(min(t.frame.x, s.width - t.frame.x - t.frame.width), 40, "\(what): \(t.id) is at the side")
-                        XCTAssertGreaterThanOrEqual(t.frame.y, 20, "\(what): \(t.id) is at the top")
+                        if own {
+                            XCTAssertEqual(area.maxX - t.frame.maxX, 12, accuracy: 1e-9, "\(what): \(t.id) is not at the side")
+                        } else {
+                            XCTAssertGreaterThanOrEqual(min(t.frame.x, s.width - t.frame.x - t.frame.width), 40, "\(what): \(t.id) is at the side")
+                        }
+                        XCTAssertGreaterThanOrEqual(t.frame.y, own ? 60 : 20, "\(what): \(t.id) is at the top")
                     }
                 }
                 for (i, t) in fixed.enumerated() {

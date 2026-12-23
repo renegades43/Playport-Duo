@@ -209,7 +209,7 @@ final class CompatDefaultsTests: XCTestCase {
         XCTAssertEqual(["pause", "faster", "slower", "auto"].map { layout.control($0)?.actions },
                        [[.key(0x1B, [])], [.key(0xBB, [])], [.key(0xBD, [])], [.key(0x46, [])]])
         XCTAssertEqual(Set(layout.controls.map(\.behaviour)), [.hold])
-        // The parts it shares with the preset stay the preset's, but here a finger aims before it presses.
+        // The parts it shares with the preset stay the preset's, but here a finger aims and only a tap presses.
         XCTAssertEqual(layout.control("move"), ControlLayout.moveAim().control("move"))
         var pointer = ControlLayout.moveAim().control("pointer")
         pointer?.aimAhead = 0.91

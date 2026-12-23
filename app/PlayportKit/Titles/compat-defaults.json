@@ -13,12 +13,12 @@
       "layouts": {"moveAim": {"version": 3, "controls": [
         {"id": "pointer", "kind": "pointer", "actions": ["mouse:left"], "label": "Aim", "anchor": "center", "x": 0, "y": 0, "width": 4000, "height": 4000, "aimAhead": 0.91},
         {"id": "move", "kind": "stick", "actions": ["key:0x57", "key:0x53", "key:0x41", "key:0x44"], "label": "Move", "anchor": "bottomLeading", "x": 96, "y": -84, "width": 104, "height": 104, "floatingZone": {"anchor": "bottomLeading", "width": 240, "height": 210}},
-        {"id": "pause", "actions": ["key:0x1B"], "label": "❚❚", "anchor": "topTrailing", "x": -96, "y": 76, "width": 44, "height": 30},
-        {"id": "faster", "actions": ["key:0xBB"], "label": "+", "anchor": "trailing", "x": -96, "y": -56, "width": 44, "height": 44},
-        {"id": "slower", "actions": ["key:0xBD"], "label": "−", "anchor": "trailing", "x": -96, "y": -4, "width": 44, "height": 44},
-        {"id": "auto", "actions": ["key:0x46"], "label": "Auto", "anchor": "bottomTrailing", "x": -96, "y": -84, "width": 64, "height": 64}
+        {"id": "pause", "actions": ["key:0x1B"], "label": "❚❚", "anchor": "topTrailing", "x": -34, "y": 76, "width": 44, "height": 30},
+        {"id": "faster", "actions": ["key:0xBB"], "label": "+", "anchor": "trailing", "x": -34, "y": -56, "width": 44, "height": 44},
+        {"id": "slower", "actions": ["key:0xBD"], "label": "−", "anchor": "trailing", "x": -34, "y": -4, "width": 44, "height": 44},
+        {"id": "auto", "actions": ["key:0x46"], "label": "Auto", "anchor": "bottomTrailing", "x": -44, "y": -84, "width": 64, "height": 64}
       ]}},
-      "reason": "This game plays by touch: your left thumb moves, a finger anywhere else aims where it is. Auto starts and stops shooting. Tap a menu or an upgrade to see it, and again to pick it. + and − change the speed."
+      "reason": "This game plays by touch: your left thumb moves, a finger anywhere else aims where it is. Auto starts and stops shooting. Tap to pick. Hold a finger on an upgrade to see it first; letting go picks nothing. + and − change the speed."
     },
     "bnet-wow": {
       "settings": {"runtime": "env.FEX_HOSTFEATURES=disableafp,disableavx"},

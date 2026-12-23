@@ -218,12 +218,11 @@ public enum TouchRoute: Equatable, Sendable {
 ///   left button down until it lifts, and `magnifier` is the point under it.
 ///   As a trackpad a drag moves the pointer `trackpadScale` counts a point and
 ///   a tap (up within `tapTime`, never `tapSlop` from where it landed) clicks.
-/// - With `aimAhead` set, a finger on the surface aims before it presses: it moves the
-///   pointer and holds no button. A press that stayed put (`pressTime`, `tapSlop`; a tap
-///   in a key stick's zone too) leaves the pointer exactly where it was, and the next
-///   press there (within `againReach`) is the button, once: a menu shows what is under
-///   the pointer before it is chosen. In the picture's bottom strip, under a character
-///   that only aims up, the pointer goes up the picture above the finger instead.
+/// - With `aimAhead` set, a finger on the surface moves the pointer and holds no button,
+///   so a hold shows what is under it and picks nothing. A tap (`pickTime`, `tapSlop`;
+///   one in a key stick's zone too) presses the button where it was as it lifts, for
+///   `pressTime`. In the picture's bottom strip, under a character that only aims up,
+///   the pointer goes up the picture above the finger instead.
 /// - The tools (PointerTool): with right click on, the next press (or trackpad
 ///   tap) is the right button, then the tool is off; hover places the pointer
 ///   (or moves it) and presses nothing; scroll places it where the finger lands
@@ -271,14 +270,14 @@ public struct TouchControls: Sendable {
     public var tapTime = 0.25
     /// ...never this many points from where it landed.
     public var tapSlop = 10.0
-    /// How far down the picture (0...1) the strip starts where a finger aims ahead of itself; nil: a press is the button.
+    /// How far down the picture (0...1) the strip starts where a finger aims ahead of itself; nil: a finger is the button.
     public var aimAhead: Double?
     /// The part of the picture's height over which the pointer goes from the finger up to the middle.
     public var aheadRamp = 0.04
-    /// A press that only points is up within this many seconds; longer, it was aiming.
-    public var pressTime = 1.0
-    /// How near the last press the next one is the button, of the picture's height (44 points on an iPhone Duo's inner screen).
-    public var againReach = 1.0 / 15
+    /// With `aimAhead`, a tap that picks is up within this many seconds; longer, it was a look or an aim.
+    public var pickTime = 0.35
+    /// How long its press lasts: a few of the game's frames, so none misses it.
+    public var pressTime = 0.05
     /// The pointer surface is a trackpad (else tap to click).
     public var trackpad = false
     /// The tool on now: right click, hover or scroll (the trackpad is `trackpad`).
@@ -322,8 +321,8 @@ public struct TouchControls: Sendable {
     private var now = 0.0
     /// The events `takeOutput` hands over next.
     private var events: [TouchPointerEvent] = []
-    /// Where the last press only pointed (`aimAhead`): a press here is the button.
-    private var pointed: TouchPoint?
+    /// When a pick's press (`aimAhead`) ends: infinity until the first tick, as a lift may be told late.
+    private var pressEnd: Double?
     /// The relative motion's parts under a count, carried to the next move.
     private var motion = RelativeMotion()
 
@@ -372,9 +371,10 @@ public struct TouchControls: Sendable {
             // Relative trackpad gestures and drags already in progress still work.
             guard trackpad || view.contains(p) else { return false }
             f.points = true
+            pressEnd = nil
             if !trackpad {
                 f.button = switch tool {
-                case nil: presses(p, in: view) ? .left : nil
+                case nil: aimAhead == nil ? .left : nil
                 case .rightClick: .right
                 default: nil
                 }
@@ -455,11 +455,6 @@ public struct TouchControls: Sendable {
         events.append(.place(x: f.0, y: f.1))
     }
 
-    /// Whether a press at p is the button: with `aimAhead`, only where the last one pointed.
-    private func presses(_ p: TouchPoint, in view: TouchRect) -> Bool {
-        aimAhead == nil || pointed.map { Self.distance($0, p) <= view.height * againReach } == true
-    }
-
     /// A tap's click where the pointer is: the right button with right click on (then off), none while hovering or scrolling.
     private mutating func click() {
         guard tool != .hover, tool != .scroll else { return }
@@ -483,27 +478,22 @@ public struct TouchControls: Sendable {
         }
         let tapped = t - f.began <= tapTime && f.travel < tapSlop
         if case .pointer(let view) = target.kind, f.points {
-            pointed = nil
             if f.button == .right { tool = nil }
             if trackpad, tapped { click() }
             // Aiming from the strip while a thumb steers is play, not a menu: the aim stays ahead.
             let steering = fingers.values.contains { !$0.keys.isEmpty }
-            if let from = aimAhead, f.button == nil, tool == nil, t - f.began <= pressTime, f.travel < tapSlop,
+            if let from = aimAhead, f.button == nil, tool == nil, t - f.began <= pickTime, f.travel < tapSlop,
                !steering || f.at.y - view.y <= view.height * from {
                 place(f.at, in: view)
-                pointed = f.at
+                pressEnd = .infinity
             }
         }
         if case .keyStick = target.kind, tapped, !trackpad, !fingers.values.contains(where: \.points),
            let view = pointerView, view.contains(f.origin) {
-            let press = presses(f.origin, in: view)
             place(f.origin, in: view)
-            if press { click() }
-            pointed = press ? nil : f.origin
+            if aimAhead == nil { click() } else { pressEnd = .infinity }
         }
         switch target.kind {
-        case .button:
-            pointed = nil
         case .modifier where f.chord:
             sticky[target.id] = nil
         case .key:
@@ -522,7 +512,6 @@ public struct TouchControls: Sendable {
         now = max(now, t)
         guard let f = fingers.removeValue(forKey: touch) else { return }
         order.removeAll { $0 == touch }
-        pointed = nil
         let target = targets[f.target]
         if case .button(_, .toggle) = target.kind {
             if toggled.contains(target.id) { toggled.remove(target.id) } else { toggled.insert(target.id) }
@@ -531,8 +520,11 @@ public struct TouchControls: Sendable {
         if case .modifier = target.kind { sticky[target.id] = f.stickyBefore }
     }
 
-    /// Between touches: a repeating button's clock.
-    public mutating func tick(time t: Double) { now = max(now, t) }
+    /// Between touches: a repeating button's and a pick's clock.
+    public mutating func tick(time t: Double) {
+        now = max(now, t)
+        if let end = pressEnd { pressEnd = end == .infinity ? now + pressTime : now < end ? end : nil }
+    }
 
     public mutating func releaseAll() {
         fingers = [:]
@@ -540,7 +532,7 @@ public struct TouchControls: Sendable {
         toggled = []
         lastTap = [:]
         events = []
-        pointed = nil
+        pressEnd = nil
         motion.reset()
         tool = nil
         sticky = [:]
@@ -555,9 +547,9 @@ public struct TouchControls: Sendable {
         return out
     }
 
-    /// Whether the caller should call `tick`: a repeating button is held.
+    /// Whether the caller should call `tick`: a repeating button is held, or a pick's press is on.
     public var needsClock: Bool {
-        fingers.values.contains { if case .button(_, .repeat) = targets[$0.target].kind { return true }; return false }
+        pressEnd != nil || fingers.values.contains { if case .button(_, .repeat) = targets[$0.target].kind { return true }; return false }
     }
 
     /// Whether any finger is on a control.
@@ -599,6 +591,7 @@ public struct TouchControls: Sendable {
         for t in targets where sticky[t.id] != nil {
             if case .modifier(let vk) = t.kind { out.apply(.key(vk, [])) }
         }
+        if pressEnd != nil { out.apply(.mouse(.left)) }
         var sticks: [PadControl: (x: Double, y: Double)] = [:]
         for touch in order {
             guard let f = fingers[touch] else { continue }

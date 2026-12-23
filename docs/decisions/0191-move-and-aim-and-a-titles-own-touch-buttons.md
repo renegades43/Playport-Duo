@@ -2,7 +2,8 @@
 
 **Status:** accepted, 2026-12-22, by the owner, who asked for BALL x PIT to play by touch with nothing
 to set up first. Test build 8 played BALL x PIT on these controls on an iPhone Duo's inner screen;
-the owner's recording of a run (2026-12-23) brought `aimAhead` below, not yet played. Amends
+the owner's recording of a run (2026-12-23) brought `aimAhead` below. Build 10 played it with a second
+press to pick anything; the owner found that wrong for every menu, so a tap picks now (build 11, not yet played). Amends
 [0171](0171-on-screen-controls-input-mapping-and-gyro.md) (a fourth preset) and
 [0074](0074-per-title-compatibility-defaults.md) (an entry may carry `layouts`).
 
@@ -27,13 +28,14 @@ player should not have to.
   the preset. The editor's Reset goes back to the title's. An unusable one fails PlayportKit's tests.
 - **BALL x PIT** starts on Move & aim with pause (Esc), + and − (speed) and Auto (F), each held while
   the finger is: the game does Auto's toggling.
-- **Its buttons keep 40 pt from the sides and 20 pt from the top.** The Duo's inner screen has no side
-  safe area, so build 8's sat in its rounded corner and at its edge. Auto mirrors the stick.
-  The four are one column, under the game's own speed icons and beside its progress bar: build 8's covered both.
-- **In BALL x PIT a finger aims before it presses** (`aimAhead`, an optional number on a pointer surface;
-  no other layout has it). A press moves the pointer and holds no button; the next press where that one
-  was is the button, once. So an upgrade's stats show before it is taken. A press is up within a second
-  without moving; a drag is an aim. Shooting is Auto's.
+- **Its buttons are whole at the right edge**, 12 pt in, by the owner's choice after build 10 had them 64 pt in.
+  The Duo's inner screen has no side safe area, so pause starts 61 pt down, under the rounded corner that cut
+  build 8's off. They may cover the game's own progress bar and speed icons at that edge.
+- **In BALL x PIT a finger aims and only a tap presses** (`aimAhead`, an optional number on a pointer surface;
+  no other layout has it). A finger moves the pointer and holds no button, so a hold shows an upgrade's stats
+  and letting go takes nothing. A tap, up within 0.35 s without moving, presses the button there for 0.05 s.
+  Playport cannot tell what has stats to show: the Build icon and the first building's card are at one
+  place on the screen, so its place does not say either. Shooting is Auto's.
 - **Under the character the aim goes up the field.** The game shoots only up its field, so a pointer
   under the character gave a flat shot to one side. From 0.91 of the picture's height, over the next
   0.04, the pointer leaves the finger for the middle height above it. The recording's 1,701 readings of
@@ -44,8 +46,9 @@ player should not have to.
 
 ## Costs
 
-- Every menu button in BALL x PIT takes two taps, not only upgrades: Playport cannot tell a menu from play.
-- With Auto off, aiming does not shoot. A press, then a second one held, does.
+- A tap on an upgrade takes it at once: its stats need a hold.
+- With Auto off, aiming does not shoot. A tap shoots once.
+- A hold in the stick's zone, the lower left, shows nothing: it is the stick's.
 - A character standing high in the field, with the finger under it but above the strip, still shoots flat:
   Playport does not know where the character is.
 - A quick tap of the left thumb that never becomes a drag clicks, and so aims, in the lower left.

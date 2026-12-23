@@ -164,7 +164,7 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
     public var floatingZone: ControlZone?
     /// A `tool` control's tool.
     public var tool: PointerTool?
-    /// A `pointer` surface where a finger aims before it presses (HostIOKit TouchControls.aimAhead).
+    /// A `pointer` surface where a finger aims and only a tap presses (HostIOKit TouchControls.aimAhead).
     public var aimAhead: Double?
 
     public init(id: String, kind: ControlKind = .button, actions: [InputAction], label: String,
