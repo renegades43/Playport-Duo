@@ -35,7 +35,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          base=e02cbe2b7955b6613118e0e2531e179586bbbcac
+          # Build 9's runtime: only touch controls, their tests, docs and the version changed since.
+          base=0c35fdf646811ed5a97141fb61991f6ce06bb092
           # Test only. Keep the verified 0.5.14 launch and release inputs pinned.
           app_only=()
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/cellular-jit-0.5.14 &&
@@ -44,8 +45,8 @@ jobs:
             app_only=(':(exclude)app/Sources/S1Probe/LaunchCoordinator.swift' ':(exclude).github/workflows/updates.yml')
           fi
           if git merge-base --is-ancestor "$base" HEAD &&
-            git diff --quiet "$base" HEAD -- . "${app_only[@]}" ':(exclude)app/Sources/S1Probe/UI/**/*.swift' ':(exclude)app/Sources/S1Probe/UI/*.swift' ':(exclude)app/Sources/S1Probe/PlayportApp.swift' ':(exclude)app/Sources/S1Probe/VirtualGamepad.swift' ':(exclude)app/Sources/S1Probe/HostIO.swift' ':(exclude)app/Info.plist' ':(exclude)app/Xcode/project.yml' ':(exclude)site/compatibility/games.json' ':(exclude)app/Sources/S1Probe/Panel.swift' ':(exclude)app/Sources/S1Probe/TitleScreen.swift' ':(exclude)app/HostIOKit/**/*.swift' ':(exclude)app/PlayportKit/**/*.swift' ':(exclude).github/workflows/duo.yml' ':(exclude)tools/tests/test_release_ci.py' ':(exclude)app/Sources/S1Probe/JitSetup.swift' ':(exclude)app/Sources/S1Probe/LocalDevVPN.swift' ':(exclude)app/Sources/S1Probe/BuiltInJit.swift' ':(exclude).github/duo/RELEASE.md' ':(exclude).github/duo/test_feed.py' ':(exclude).github/duo/assemble.py' ':(exclude)build/duo/version.py' ':(exclude)app/Sources/Relaunch/pairing_port.c' ':(exclude)app/Sources/Relaunch/relaunch.c' ':(exclude)app/Sources/Relaunch/include/relaunch.h' ':(exclude)app/Sources/JITHelperXPC/JITHelperXPC.swift' ':(exclude)app/Sources/PlayportJIT/JITHelper.swift' ':(exclude)app/Sources/S1Probe/AppRestart.swift' ':(exclude).github/duo/publish.sh' ':(exclude)build/duo/loop/*' &&
-            [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17065541302" --jq 'select(.expired == false) | .workflow_run.head_sha' 2>/dev/null)" == "$base" ]]; then
+            git diff --quiet "$base" HEAD -- . "${app_only[@]}" ':(exclude)app/Sources/S1Probe/UI/**/*.swift' ':(exclude)app/Sources/S1Probe/UI/*.swift' ':(exclude)app/Sources/S1Probe/PlayportApp.swift' ':(exclude)app/Sources/S1Probe/VirtualGamepad.swift' ':(exclude)app/Sources/S1Probe/HostIO.swift' ':(exclude)app/Info.plist' ':(exclude)app/Xcode/project.yml' ':(exclude)site/compatibility/games.json' ':(exclude)app/Sources/S1Probe/Panel.swift' ':(exclude)app/Sources/S1Probe/TitleScreen.swift' ':(exclude)app/HostIOKit/**/*.swift' ':(exclude)app/PlayportKit/**/*.swift' ':(exclude)app/PlayportKit/Titles/compat-defaults.json' ':(exclude)docs/decisions/*' ':(exclude).github/workflows/duo.yml' ':(exclude)tools/tests/test_release_ci.py' ':(exclude)app/Sources/S1Probe/JitSetup.swift' ':(exclude)app/Sources/S1Probe/LocalDevVPN.swift' ':(exclude)app/Sources/S1Probe/BuiltInJit.swift' ':(exclude).github/duo/RELEASE.md' ':(exclude).github/duo/test_feed.py' ':(exclude).github/duo/assemble.py' ':(exclude)build/duo/version.py' ':(exclude)app/Sources/Relaunch/pairing_port.c' ':(exclude)app/Sources/Relaunch/relaunch.c' ':(exclude)app/Sources/Relaunch/include/relaunch.h' ':(exclude)app/Sources/JITHelperXPC/JITHelperXPC.swift' ':(exclude)app/Sources/PlayportJIT/JITHelper.swift' ':(exclude)app/Sources/S1Probe/AppRestart.swift' ':(exclude).github/duo/publish.sh' ':(exclude)build/duo/loop/*' &&
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17689885803" --jq 'select(.expired == false) | .workflow_run.head_sha' 2>/dev/null)" == "$base" ]]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
   tests:
@@ -122,8 +123,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17065541302/zip" > "$RUNNER_TEMP/runtime.zip"
-          echo "cdd9bfaa242eebdf7558ebfb74fdc22ccf5657deb819b40bd45a9cf4f6736ca7  $RUNNER_TEMP/runtime.zip" | shasum -a 256 -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17689885803/zip" > "$RUNNER_TEMP/runtime.zip"
+          echo "b09612508550dfbf5b68fda31cdad64734ec15fcda5cbb5a8d98e2ad5e03244c  $RUNNER_TEMP/runtime.zip" | shasum -a 256 -c -
           unzip "$RUNNER_TEMP/runtime.zip" staged.tgz
       - uses: actions/download-artifact@v4
         if: needs.inputs-check.outputs.reuse != 'true'

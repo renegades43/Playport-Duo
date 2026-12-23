@@ -85,7 +85,7 @@ def executable_lines(text):
     return [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
 
 
-DUO_SHA = "a3d965114f5c961c47c8b48f6c74409728c39f991e60799973ddcacbf6127cf2"
+DUO_SHA = "4477b4c7ac08ddf257fdf7700b80956a5f2796e4a2beeb956c7807caf0bc1cda"
 
 UPDATES_SHA = "c8a295c2a431a0e846c4ca9cb61e568d45934cc747bb9fa891284e0bcca8a545"
 
