@@ -45,6 +45,7 @@ final class TouchLayoutsTests: XCTestCase {
         XCTAssertNotNil(ma.control("move")?.floatingZone)
         XCTAssertEqual(actions("pause", in: ma), [.key(0x1B, [])])
         XCTAssertNil(ma.controls.first { $0.tool != nil })   // always tap to click: no switch, no side bar
+        XCTAssertNil(ma.control("pointer")?.aimAhead)        // a title's own (BALL x PIT's), not every game's
 
         XCTAssertEqual(OnScreenLayout.allCases, [.off, .gamepad, .keyboardMouse, .pointClick, .moveAim])
         XCTAssertEqual(OnScreenLayout.moveAim.title, "Move & aim")
@@ -62,6 +63,7 @@ final class TouchLayoutsTests: XCTestCase {
     func testThePresetsFitEveryScreen() throws {
         let shipped = try CompatDefaults.load(directory: CompatDefaultsTests.shipped)
         let ballXPit = try XCTUnwrap(shipped.entry(for: "app-2062430")?.layouts[.moveAim])
+        XCTAssertEqual(ballXPit.control("pointer")?.aimAhead, 0.91)
         func inside(_ r: TouchRect, _ a: TouchRect) -> Bool {
             r.x >= a.x - 1e-9 && r.y >= a.y - 1e-9 && r.x + r.width <= a.x + a.width + 1e-9 && r.y + r.height <= a.y + a.height + 1e-9
         }
@@ -150,6 +152,9 @@ final class TouchLayoutsTests: XCTestCase {
             .controls.first?.actions.count, 4)
         XCTAssertNil(decode(#"{"id":"l","kind":"lookArea","actions":["mouse:left"],\#(place)}"#))
         XCTAssertNil(decode(#"{"id":"p","kind":"pointer","actions":["mouse:move"],\#(place)}"#))
+        XCTAssertEqual(decode(#"{"id":"p","kind":"pointer","actions":["mouse:left"],"aimAhead":0.9,\#(place)}"#)?.controls.first?.aimAhead, 0.9)
+        XCTAssertNil(decode(#"{"id":"p","kind":"pointer","actions":["mouse:left"],"aimAhead":1,\#(place)}"#))
+        XCTAssertNil(decode(#"{"id":"b","actions":["key:0x20"],"aimAhead":0.9,\#(place)}"#))
         XCTAssertNil(decode(#"{"id":"t","kind":"tool","actions":[],\#(place)}"#))                    // which tool
         XCTAssertNil(decode(#"{"id":"t","kind":"tool","tool":"scroll","actions":["key:0x20"],\#(place)}"#))
         XCTAssertNil(decode(#"{"id":"b","tool":"scroll","actions":["key:0x20"],\#(place)}"#))         // a tool on a button

@@ -164,6 +164,8 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
     public var floatingZone: ControlZone?
     /// A `tool` control's tool.
     public var tool: PointerTool?
+    /// A `pointer` surface where a finger aims before it presses (HostIOKit TouchControls.aimAhead).
+    public var aimAhead: Double?
 
     public init(id: String, kind: ControlKind = .button, actions: [InputAction], label: String,
                 behaviour: TouchBehaviour = .hold, anchor: ControlAnchor, x: Double, y: Double,
@@ -173,7 +175,7 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
         self.floatingZone = floatingZone; self.tool = tool
     }
 
-    enum CodingKeys: String, CodingKey { case id, kind, actions, label, behaviour, anchor, x, y, width, height, floatingZone, tool }
+    enum CodingKeys: String, CodingKey { case id, kind, actions, label, behaviour, anchor, x, y, width, height, floatingZone, tool, aimAhead }
 
     /// `label` and `behaviour` may be left out (the id, hold).
     public init(from decoder: Decoder) throws {
@@ -190,6 +192,7 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
         height = try c.decode(Double.self, forKey: .height)
         floatingZone = try c.decodeIfPresent(ControlZone.self, forKey: .floatingZone)
         tool = try c.decodeIfPresent(PointerTool.self, forKey: .tool)
+        aimAhead = try c.decodeIfPresent(Double.self, forKey: .aimAhead)
     }
 
     /// Where it is in a view of width × height with these safe-area insets: cut
@@ -229,6 +232,9 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
             guard tool != nil, actions.isEmpty else { return "\(id): a tool has a tool and no action" }
         }
         if tool != nil, kind != .tool { return "\(id): only a tool has a tool" }
+        if let aimAhead {
+            guard kind == .pointer, aimAhead > 0, aimAhead < 1 else { return "\(id): only a pointer surface aims ahead, from more than 0 to less than 1" }
+        }
         if let z = floatingZone {
             guard kind == .stick else { return "\(id): only a stick floats" }
             guard z.width > 0, z.height > 0, z.width.isFinite, z.height.isFinite, z.x.isFinite, z.y.isFinite else {

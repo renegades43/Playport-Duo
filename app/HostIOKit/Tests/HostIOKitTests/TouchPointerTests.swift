@@ -451,3 +451,97 @@ extension TouchPointerTests {
         XCTAssertEqual(look.takeOutput().events, [])
     }
 }
+
+/// A finger that aims before it presses (`aimAhead`): BALL x PIT's Move & aim.
+extension TouchPointerTests {
+    var aimFirst: TouchControls {
+        var t = TouchControls(targets: moveAimTargets)
+        t.aimAhead = 0.91
+        return t
+    }
+
+    /// The first press on an upgrade shows it, the second picks it, and the next upgrade there is shown first again.
+    func testAPressShowsAndASecondOnePicks() {
+        for (x, y) in [(400.0, 200.0), (180.0, 300.0)] {   // on the surface, and under the stick
+            var t = aimFirst, mixer = InputMixer()
+            for round in 0..<2 {
+                let at = Double(round) * 10
+                tap(&t, 1, x, y, at: at)
+                XCTAssertEqual(mixer.touch(t.takeOutput()).outputs.filter { if case .place = $0 { false } else { true } }, [])
+                t.began(2, at: p(x + 10, y - 10), time: at + 5)
+                t.moved(2, at: p(x + 10, y - 9), time: at + 5.05)
+                var out = mixer.touch(t.takeOutput()).outputs
+                t.ended(2, time: at + 5.1)
+                out += mixer.touch(t.takeOutput()).outputs
+                XCTAssertEqual(out.filter { if case .place = $0 { false } else { true } },
+                               [.pointer(flags: Pointer.leftDown, data: 0), .pointer(flags: Pointer.leftUp, data: 0)])
+                guard case .place? = out.first else { return XCTFail("the pointer is there before the button") }
+            }
+        }
+    }
+
+    /// Another upgrade, a drag, a long aim, a button between and the three-finger tap: the next press only shows.
+    func testOnlyAPressWhereTheLastOnePointedPicks() {
+        func picks(after between: (inout TouchControls) -> Void, at x: Double = 400) -> Bool {
+            var t = aimFirst
+            tap(&t, 1, 400, 200, at: 0)
+            between(&t)
+            t.began(9, at: p(x, 200), time: 10)
+            return t.output.mouse == [.left]
+        }
+        XCTAssertTrue(picks { _ in })
+        XCTAssertTrue(picks { t in   // a thumb still on the stick, or lifting, is no reason to ask a third time
+            t.began(2, at: self.p(100, 300), time: 1); t.moved(2, at: self.p(100, 250), time: 1.1); t.ended(2, time: 2) })
+        XCTAssertFalse(picks(after: { _ in }, at: 440))
+        XCTAssertFalse(picks { self.tap(&$0, 2, 750, 310, at: 1) })
+        XCTAssertFalse(picks { $0.began(2, at: self.p(300, 100), time: 1); $0.moved(2, at: self.p(400, 200), time: 1.2); $0.ended(2, time: 1.3) })
+        XCTAssertFalse(picks { $0.began(2, at: self.p(300, 100), time: 1); $0.ended(2, time: 3) })
+        XCTAssertFalse(picks { $0.began(2, at: self.p(300, 100), time: 1); $0.cancelled(2, time: 1.1) })
+        XCTAssertFalse(picks { $0.releaseAll() })
+        // A slow press shows too: someone who presses for half a second still picks with the second one.
+        var t = aimFirst
+        t.began(1, at: p(400, 200), time: 0)
+        t.ended(1, time: 0.5)
+        t.began(2, at: p(400, 200), time: 1)
+        XCTAssertEqual(t.output.mouse, [.left])
+    }
+
+    /// Aiming holds no button. Under the character the aim is up the field above the finger, never to one side; above the
+    /// strip it is the finger.
+    func testAFingerUnderTheCharacterAimsUpTheField() {
+        var t = aimFirst
+        func y(_ e: TouchPointerEvent?) -> Double { if case .place(_, let y)? = e { Double(y) / 65535 } else { -1 } }
+        t.began(1, at: p(400, 384), time: 0)
+        var out = t.takeOutput()
+        XCTAssertEqual(out.mouse, [])
+        XCTAssertEqual(out.events, [.place(x: 32768, y: 32768)])          // straight above it, halfway up
+        t.moved(1, at: p(200, 390), time: 0.1)
+        XCTAssertEqual(t.takeOutput().events, [.place(x: 16384, y: 32768)])   // steered by the side it goes to
+        // Sliding up out of the strip reaches the finger with no jump.
+        var last = 0.5
+        for step in 0...40 {
+            t.moved(1, at: p(200, 384 - Double(step)), time: 0.2 + Double(step) / 60)
+            let now = y(t.takeOutput().events.first)
+            XCTAssertLessThan(abs(now - last), 0.04)
+            last = now
+        }
+        XCTAssertEqual(last, 344.0 / 400, accuracy: 0.001)
+        t.ended(1, time: 2)
+        XCTAssertEqual(t.takeOutput().events, [])                         // the aim stays
+        // A menu's button down there: a tap points at it exactly, and again presses it.
+        tap(&t, 2, 400, 380, at: 3)
+        out = t.takeOutput()
+        XCTAssertEqual(y(out.events.last), 0.95, accuracy: 0.001)
+        t.began(3, at: p(400, 380), time: 4)
+        out = t.takeOutput()
+        XCTAssertEqual(y(out.events.last), 0.95, accuracy: 0.001)
+        XCTAssertEqual(out.mouse, [.left])
+        t.ended(3, time: 4.1)
+        // While a thumb steers it is play: a quick touch there keeps the aim up the field.
+        t.began(4, at: p(100, 300), time: 5)
+        t.moved(4, at: p(100, 250), time: 5.1)
+        _ = t.takeOutput()
+        tap(&t, 5, 400, 384, at: 5.2)
+        XCTAssertEqual(t.takeOutput().events, [.place(x: 32768, y: 32768)])
+    }
+}

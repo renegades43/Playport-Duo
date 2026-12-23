@@ -209,8 +209,11 @@ final class CompatDefaultsTests: XCTestCase {
         XCTAssertEqual(["pause", "faster", "slower", "auto"].map { layout.control($0)?.actions },
                        [[.key(0x1B, [])], [.key(0xBB, [])], [.key(0xBD, [])], [.key(0x46, [])]])
         XCTAssertEqual(Set(layout.controls.map(\.behaviour)), [.hold])
-        // The parts it shares with the preset stay the preset's.
-        for id in ["pointer", "move", "pause"] { XCTAssertEqual(layout.control(id), ControlLayout.moveAim().control(id), id) }
+        // The parts it shares with the preset stay the preset's, but here a finger aims before it presses.
+        XCTAssertEqual(layout.control("move"), ControlLayout.moveAim().control("move"))
+        var pointer = ControlLayout.moveAim().control("pointer")
+        pointer?.aimAhead = 0.91
+        XCTAssertEqual(layout.control("pointer"), pointer)
 
         func drawn(_ game: GameControls?, _ defaults: ControlsDefaults = ControlsDefaults()) -> ControlLayout? {
             ControlsState.resolve(game: game, defaults: defaults, controllerConnected: false, compat: entry.controls,
