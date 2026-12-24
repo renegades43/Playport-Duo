@@ -222,8 +222,9 @@ public enum TouchRoute: Equatable, Sendable {
 ///   so a hold shows what is under it and picks nothing. A tap (`pickTime`, `tapSlop`;
 ///   one in a key stick's zone too) presses the button where it was as it lifts, for
 ///   `pressTime`. In the picture's bottom strip, under a character that only aims up,
-///   the pointer goes up the picture above the finger instead. A second finger's drag there
-///   turns the wheel, as the scroll tool does, so two fingers scroll a menu's list.
+///   the pointer goes up the picture above the finger instead. A drag up or down there also
+///   turns the wheel, as the scroll tool does, so a finger scrolls a menu's list; not while a
+///   key stick steers, which is play. A second finger's drag turns it always, and alone.
 /// - The tools (PointerTool): with right click on, the next press (or trackpad
 ///   tap) is the right button, then the tool is off; hover places the pointer
 ///   (or moves it) and presses nothing; scroll places it where the finger lands
@@ -428,6 +429,8 @@ public struct TouchControls: Sendable {
                 move(dx: (p.x - from.x) * trackpadScale, dy: (p.y - from.y) * trackpadScale)
             } else {
                 place(p, in: view, ahead: f.button == nil)
+                let alone = !fingers.contains { $0.key != touch && ($0.value.target == f.target || !$0.value.keys.isEmpty) }
+                if aimAhead != nil, tool == nil, alone { scroll(&f, by: p.y - from.y) }
             }
         case .pointer where aimAhead != nil:
             scroll(&f, by: p.y - from.y)

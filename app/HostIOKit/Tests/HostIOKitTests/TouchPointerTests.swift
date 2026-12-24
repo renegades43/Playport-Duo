@@ -558,15 +558,41 @@ extension TouchPointerTests {
         t.ended(1, time: 0.2)
         t.ended(2, time: 0.2)
         XCTAssertEqual(t.takeOutput(), TouchOutput())
-        // One finger's drag aims and turns nothing; without `aimAhead` a second finger still does nothing.
-        t.began(3, at: p(400, 200), time: 1)
-        t.moved(3, at: p(400, 100), time: 1.1)
-        XCTAssertFalse(t.takeOutput().events.contains { if case .wheel = $0 { true } else { false } })
+        // Without `aimAhead` a second finger still does nothing.
         var plain = TouchControls(targets: moveAimTargets)
         plain.began(1, at: p(400, 200), time: 0)
         plain.began(2, at: p(500, 200), time: 0)
         _ = plain.takeOutput()
         plain.moved(2, at: p(500, 100), time: 0.1)
         XCTAssertEqual(plain.takeOutput().events, [])
+    }
+
+    /// One finger's drag scrolls what it is on and picks nothing; while a thumb steers it only aims.
+    func testOneFingersDragScrollsAMenu() {
+        func wheels(_ out: TouchOutput) -> [TouchPointerEvent] { out.events.filter { if case .wheel = $0 { true } else { false } } }
+        var t = aimFirst
+        t.began(1, at: p(400, 200), time: 0)
+        t.moved(1, at: p(404, 191), time: 0.02)   // a tap's tremor turns nothing
+        XCTAssertEqual(wheels(t.takeOutput()), [])
+        t.moved(1, at: p(400, 155), time: 0.1)
+        XCTAssertEqual(wheels(t.takeOutput()), [.wheel(-2)])
+        t.ended(1, time: 0.15)
+        XCTAssertEqual(t.takeOutput(), TouchOutput())
+        // Sideways turns nothing.
+        t.began(2, at: p(400, 200), time: 1)
+        t.moved(2, at: p(600, 200), time: 1.1)
+        XCTAssertEqual(wheels(t.takeOutput()), [])
+        t.ended(2, time: 1.2)
+        // Steering: the drag is an aim.
+        t.began(3, at: p(100, 300), time: 2)
+        t.moved(3, at: p(100, 250), time: 2.1)
+        t.began(4, at: p(400, 200), time: 2.2)
+        t.moved(4, at: p(400, 100), time: 2.3)
+        XCTAssertEqual(wheels(t.takeOutput()), [])
+        // Without `aimAhead` a drag is the button's.
+        var plain = TouchControls(targets: moveAimTargets)
+        plain.began(1, at: p(400, 200), time: 0)
+        plain.moved(1, at: p(400, 100), time: 0.1)
+        XCTAssertEqual(wheels(plain.takeOutput()), [])
     }
 }
