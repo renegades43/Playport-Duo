@@ -51,7 +51,8 @@ jobs:
           fi
   tests:
     needs: inputs-check
-    runs-on: xcode-27
+    # With the runtime reused these need no iOS 27 SDK, and xcode-27 Macs are scarce.
+    runs-on: ${{ needs.inputs-check.outputs.reuse == 'true' && 'macos-26' || 'xcode-27' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -60,7 +61,7 @@ jobs:
           persist-credentials: false
       - name: Run Swift controls and menu tests
         run: |
-          source build/duo/xcode.sh
+          [[ "${{ needs.inputs-check.outputs.reuse }}" == true ]] || source build/duo/xcode.sh
           swift test --package-path app/PlayportKit --filter 'QuickMenuTests|JitFailureReasonTests|SettingsModelTests|PadLayoutTests|SetupChecklistTests|PadKeyboardTests|ControlsSettingsTests|WindowLayoutTests|DownloadQueueTests|GameCompatibilityTests|LibraryListTests|TouchLayoutsTests|ControlLayoutTests|LayoutEditorTests|CompatDefaultsTests'
           swift test --package-path app/HostIOKit --filter 'PadTests|InputMixerTests|GuestPadGateTests|DisplayTests|LifecycleTests|TouchPointerTests|TouchControlsTests|PointerTests|DuoViewportTests'
       - name: Prepare encrypted SDK for this build
