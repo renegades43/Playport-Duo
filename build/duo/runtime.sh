@@ -25,6 +25,8 @@ docker run --rm -v "$PWD:/w/playport" -v /tmp/transfer/sdk:/w/sdk -w /w/playport
   python3 build/docker/sdk-tbd.py /w/sdk
   bash build/docker/llvm-mingw.sh /w/playport/.work/inputs/llvm-mingw
   ./pp setup --llvm-mingw /w/playport/.work/inputs/llvm-mingw --darwin-sdk /w/sdk --usbmux-socket /tmp/playport-ci-usbmux.sock
+  # Inputs for the notices first: a bad download must stop the build now, not after two hours.
+  python3 build/notices-inputs.py .work/cache
   export PREMAKE5=/w/playport/.work/run/steamapi/gbe/third-party/common/linux/premake-arm/premake5
 
     ./pp build --variant release --to notices
