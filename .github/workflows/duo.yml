@@ -52,7 +52,7 @@ jobs:
   tests:
     needs: inputs-check
     # With the runtime reused these need no iOS 27 SDK, and xcode-27 Macs are scarce.
-    runs-on: ${{ needs.inputs-check.outputs.reuse == 'true' && 'macos-26' || 'xcode-27' }}
+    runs-on: ${{ needs.inputs-check.outputs.reuse == 'true' && 'ubuntu-24.04' || 'xcode-27' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -60,10 +60,18 @@ jobs:
           ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
       - name: Run Swift controls and menu tests
+        env:
+          TESTS: |
+            set -e
+            swift test --package-path app/PlayportKit --filter 'QuickMenuTests|JitFailureReasonTests|SettingsModelTests|PadLayoutTests|SetupChecklistTests|PadKeyboardTests|ControlsSettingsTests|WindowLayoutTests|DownloadQueueTests|GameCompatibilityTests|LibraryListTests|TouchLayoutsTests|ControlLayoutTests|LayoutEditorTests|CompatDefaultsTests'
+            swift test --package-path app/HostIOKit --filter 'PadTests|InputMixerTests|GuestPadGateTests|DisplayTests|LifecycleTests|TouchPointerTests|TouchControlsTests|PointerTests|DuoViewportTests'
         run: |
-          [[ "${{ needs.inputs-check.outputs.reuse }}" == true ]] || source build/duo/xcode.sh
-          swift test --package-path app/PlayportKit --filter 'QuickMenuTests|JitFailureReasonTests|SettingsModelTests|PadLayoutTests|SetupChecklistTests|PadKeyboardTests|ControlsSettingsTests|WindowLayoutTests|DownloadQueueTests|GameCompatibilityTests|LibraryListTests|TouchLayoutsTests|ControlLayoutTests|LayoutEditorTests|CompatDefaultsTests'
-          swift test --package-path app/HostIOKit --filter 'PadTests|InputMixerTests|GuestPadGateTests|DisplayTests|LifecycleTests|TouchPointerTests|TouchControlsTests|PointerTests|DuoViewportTests'
+          if [[ "${{ needs.inputs-check.outputs.reuse }}" == true ]]; then
+            docker run --rm -v "$PWD:/r" -w /r swift:6.4 bash -c "$TESTS"
+          else
+            source build/duo/xcode.sh
+            bash -c "$TESTS"
+          fi
       - name: Prepare encrypted SDK for this build
         if: needs.inputs-check.outputs.reuse != 'true'
         env:
