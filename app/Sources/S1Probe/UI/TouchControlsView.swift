@@ -227,6 +227,9 @@ final class OnScreenControls: ObservableObject {
         let newLayout = duoSplit ? nil : s.drawnLayout
         let drawNow = (newLayout != nil || keyboard) && launch.running && launch.step == .drawing && !launch.quitting
             && !guestHeld && !dialog
+        // A tap and then a hold must come in that order, so a lift is not held back there. The menu lets go of toggles.
+        // Before the guard: a new surface view starts with the lifts held back.
+        GameSurfaceView.current?.menuTap.delaysTouchesEnded = newLayout?.controls.contains { $0.aimAhead != nil } != true
         let changed = s != state || drawNow != drawn || newLayout != layout || keyboard != (keyboardLayout != nil)
         guard changed || padOn != (s.padConnected && launch.running && !duoSplit) else { return }
         let layoutChanged = newLayout != layout || keyboard != (keyboardLayout != nil)
@@ -248,8 +251,6 @@ final class OnScreenControls: ObservableObject {
         controls.aimAhead = newLayout?.controls.lazy.compactMap(\.aimAhead).first
         controls.harvestButton = newLayout?.controls.lazy.compactMap(\.harvestButton).first
         controls.harvestDone = newLayout?.controls.lazy.compactMap(\.harvestDone).first
-        // A tap and then a hold must come in that order, so a lift is not held back there. The menu lets go of toggles.
-        GameSurfaceView.current?.menuTap.delaysTouchesEnded = controls.aimAhead == nil
         padOn = s.padConnected && launch.running && !duoSplit
         if padOn != loggedPad {
             loggedPad = padOn

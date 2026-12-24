@@ -47,7 +47,9 @@ player should not have to.
   the picture, optional and only this title's), then one right of that column (the launch), starts it. A tap where
   the result's Cool button may be (`harvestDone`), any other tap in the column, Esc, or the in-game menu ends it; time
   does not, as a harvest's clock grows. A finger that has moved over 20 pt is a drag and never presses it.
-- **The launch goes where the aim was dragged.** After a drag, the tap that launches leaves the pointer. With no drag, it aims too.
+- **The launch goes where the aim was dragged.** After a drag or a hold, the tap that launches leaves the pointer. With neither, it aims too.
+- **A finger of three picks nothing** until it lifts: three is the menu's tap, whose lifts now arrive before it is recognised.
+- **The pointer waits for a press to end** before it follows the next finger: moved under the button, a click is a drag.
 - **A lift is not held back in this layout** (`delaysTouchesEnded` off): the launch and the hold after it must come in order.
 - **Under the character the aim goes up the field.** The game shoots only up its field, so a pointer
   under the character gave a flat shot to one side. From 0.91 of the picture's height, over the next
@@ -64,7 +66,7 @@ player should not have to.
 - A harvest started without that button, or launched with a tap in the button column, has no hold to speed it up.
 - A slow one-finger drag does not scroll a list: flick it, or use two fingers. A quick up or down flick in the base zooms.
 - After a harvest its button is greyed out. A tap on it, then one beside it, still counts as a launch: a still hold is then
-  the right button until the next tap in the column.
+  the right button until the next tap in the column. After a drag between the two, that tap also clicks where the drag ended.
 - A hold let go within 0.35 s where Cool would be ends the speeding up for that harvest.
 - Cool's place is from one recording with one resource listed. The area leaves room for a longer list, unproven.
 - A tap on an upgrade takes it at once: its stats need a hold.
