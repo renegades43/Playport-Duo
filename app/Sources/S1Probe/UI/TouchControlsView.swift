@@ -247,6 +247,9 @@ final class OnScreenControls: ObservableObject {
         controls.trackpad = !s.aimsByTouch && UserDefaults.standard.bool(forKey: Self.trackpadKey)
         controls.aimAhead = newLayout?.controls.lazy.compactMap(\.aimAhead).first
         controls.harvestButton = newLayout?.controls.lazy.compactMap(\.harvestButton).first
+        controls.harvestDone = newLayout?.controls.lazy.compactMap(\.harvestDone).first
+        // A tap and then a hold must come in that order, so a lift is not held back there. The menu lets go of toggles.
+        GameSurfaceView.current?.menuTap.delaysTouchesEnded = controls.aimAhead == nil
         padOn = s.padConnected && launch.running && !duoSplit
         if padOn != loggedPad {
             loggedPad = padOn

@@ -168,6 +168,9 @@ final class TouchLayoutsTests: XCTestCase {
         XCTAssertEqual(decode(#"{"id":"p","kind":"pointer","actions":["mouse:left"],"aimAhead":0.9,\#(harvest),\#(place)}"#)?.controls.first?.harvestButton,
                        TouchRect(x: 0, y: 0.6, width: 0.1, height: 0.2))
         XCTAssertNil(decode(#"{"id":"p","kind":"pointer","actions":["mouse:left"],\#(harvest),\#(place)}"#))
+        let done = #""harvestDone":{"x":0.4,"y":0.6,"width":0.2,"height":0.2}"#
+        XCTAssertNotNil(decode(#"{"id":"p","kind":"pointer","actions":["mouse:left"],"aimAhead":0.9,\#(harvest),\#(done),\#(place)}"#))
+        XCTAssertNil(decode(#"{"id":"p","kind":"pointer","actions":["mouse:left"],"aimAhead":0.9,\#(done),\#(place)}"#))
         XCTAssertNil(decode(#"{"id":"t","kind":"tool","actions":[],\#(place)}"#))                    // which tool
         XCTAssertNil(decode(#"{"id":"t","kind":"tool","tool":"scroll","actions":["key:0x20"],\#(place)}"#))
         XCTAssertNil(decode(#"{"id":"b","tool":"scroll","actions":["key:0x20"],\#(place)}"#))         // a tool on a button

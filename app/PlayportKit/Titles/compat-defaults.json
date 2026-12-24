@@ -12,7 +12,7 @@
       "controls": "moveAim",
       "layouts": {"moveAim": {"version": 3, "controls": [
         {"id": "pointer", "kind": "pointer", "actions": ["mouse:left"], "label": "Aim", "anchor": "center", "x": 0, "y": 0, "width": 4000, "height": 4000, "aimAhead": 0.91,
-         "harvestButton": {"x": 0, "y": 0.635, "width": 0.135, "height": 0.15}},
+         "harvestButton": {"x": 0, "y": 0.635, "width": 0.135, "height": 0.15}, "harvestDone": {"x": 0.38, "y": 0.58, "width": 0.24, "height": 0.3}},
         {"id": "move", "kind": "stick", "actions": ["key:0x57", "key:0x53", "key:0x41", "key:0x44"], "label": "Move", "anchor": "bottomLeading", "x": 96, "y": -84, "width": 104, "height": 104, "floatingZone": {"anchor": "bottomLeading", "width": 240, "height": 210}},
         {"id": "pause", "actions": ["key:0x1B"], "label": "❚❚", "anchor": "topTrailing", "x": -34, "y": 76, "width": 44, "height": 30},
         {"id": "faster", "actions": ["key:0xBB"], "label": "+", "anchor": "trailing", "x": -34, "y": -40, "width": 44, "height": 44},

@@ -215,6 +215,7 @@ final class CompatDefaultsTests: XCTestCase {
         var pointer = ControlLayout.moveAim().control("pointer")
         pointer?.aimAhead = 0.91
         pointer?.harvestButton = TouchRect(x: 0, y: 0.635, width: 0.135, height: 0.15)
+        pointer?.harvestDone = TouchRect(x: 0.38, y: 0.58, width: 0.24, height: 0.3)
         XCTAssertEqual(layout.control("pointer"), pointer)
 
         func drawn(_ game: GameControls?, _ defaults: ControlsDefaults = ControlsDefaults()) -> ControlLayout? {

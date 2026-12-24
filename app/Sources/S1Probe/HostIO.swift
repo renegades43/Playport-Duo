@@ -1065,6 +1065,8 @@ final class GameSurfaceView: UIView {
     /// The view on screen: the text bar gives it the hardware keys back as it closes
     /// (UI/TextBarView.swift); a dev build's UI driver taps it (Dev/UIDriver.swift).
     static weak var current: GameSurfaceView?
+    /// Three fingers open the in-game menu.
+    let menuTap = UITapGestureRecognizer()
 
     init() {
         super.init(frame: .zero)
@@ -1081,10 +1083,11 @@ final class GameSurfaceView: UIView {
         addSubview(performance)
         // Every finger reaches the view, so the three-finger tap sees them; forward lets only one through.
         isMultipleTouchEnabled = true
-        let menuTap = UITapGestureRecognizer(target: self, action: #selector(threeFingerTap))
+        menuTap.addTarget(self, action: #selector(threeFingerTap))
         menuTap.numberOfTouchesRequired = 3
         // Its fingers' presses are cancelled when it is recognized (cancelsTouchesInView), and
         // their releases held until it fails (delaysTouchesEnded): both UIKit's defaults.
+        // OnScreenControls turns the second off for a layout that aims by touch.
         menuTap.cancelsTouchesInView = true
         menuTap.delaysTouchesEnded = true
         addGestureRecognizer(menuTap)

@@ -223,11 +223,12 @@ public enum TouchRoute: Equatable, Sendable {
 ///   one in a key stick's zone too) presses the button where it was as it lifts, for
 ///   `pressTime`. In the picture's bottom strip, under a character that only aims up,
 ///   the pointer goes up the picture above the finger instead. A flick up or down (up within
-///   `pickTime`, still going) turns the wheel a notch a tick, so it scrolls a menu's list; a
+///   `pickTime`, still moving) turns the wheel a notch a tick, so it scrolls a menu's list; a
 ///   slower drag is an aim and turns nothing. Two fingers turn it as they go, dragged or pinched,
 ///   and leave the pointer. Neither while a key stick steers, which is play.
 /// - With `harvestButton` set too, a tap on it and then one beside its column start a harvest: from
-///   then a finger held `pickTime` holds the right button. Nothing else does, as that button may destroy elsewhere.
+///   then a finger held still for `pickTime` holds the right button, until a tap on `harvestDone` or in that column.
+///   Nothing else does, as that button may destroy elsewhere. An aim dragged first stays: the launch's tap leaves it.
 /// - The tools (PointerTool): with right click on, the next press (or trackpad
 ///   tap) is the right button, then the tool is off; hover places the pointer
 ///   (or moves it) and presses nothing; scroll places it where the finger lands
@@ -283,12 +284,18 @@ public struct TouchControls: Sendable {
     public var pickTime = 0.35
     /// The menu button that starts a harvest, in parts of the picture (0...1); nil: a hold never presses.
     public var harvestButton: TouchRect?
-    /// A tap this many seconds after the launch is on what follows the harvest, and ends it.
-    public var harvestTime = 3.0
+    /// Where the button that closes a harvest's result may be, in parts of the picture: a tap there ends the harvest.
+    public var harvestDone: TouchRect?
+    /// A hold that speeds a harvest up stays this near where it landed: a thumb rolls, a drag goes further.
+    public var holdSlop = 20.0
+    /// Two fingers landing within this many seconds are one gesture; later, the second is the next touch.
+    public var pairTime = 0.1
     /// A flick goes this far up or down...
     public var flickTravel = 40.0
     /// ...and scrolls this many times as far.
     public var flickGain = 2.0
+    /// ...if it lifts within this many seconds of moving.
+    public var flickRest = 0.1
     /// How long its press lasts: a few of the game's frames, so none misses it.
     public var pressTime = 0.05
     /// The pointer surface is a trackpad (else tap to click).
@@ -314,10 +321,10 @@ public struct TouchControls: Sendable {
         var button: MouseAction?
         /// The farthest it has gone from where it landed.
         var travel = 0.0
-        /// Another finger came down beside it: it neither picks nor flicks.
+        /// When it last moved by more than a resting finger's wobble.
+        var movedAt = -Double.infinity
+        /// It scrolls or zooms with another finger: it neither points, picks nor flicks.
         var paired = false
-        /// A scroll drag's points not yet a notch.
-        var scrolled = 0.0
         /// The tool and mode a press on a tool found, for `cancelled`.
         var before: (tool: PointerTool?, trackpad: Bool)?
         /// A modifier's state when the finger came down, for `cancelled`.
@@ -339,8 +346,10 @@ public struct TouchControls: Sendable {
     /// When a pick's press (`aimAhead`) ends: infinity until the first tick, as a lift may be told late.
     private var pressEnd: Double?
     /// Where a harvest is, as the taps tell it.
-    private enum Harvest: Sendable { case off, aiming, running(since: Double) }
+    private enum Harvest: Sendable { case off, aiming, aimed, running }
     private var harvest = Harvest.off
+    /// A scroll drag's points not yet a notch, two fingers' together.
+    private var scrolled = 0.0
     /// The wheel notches a flick has yet to turn.
     private var fling = 0
     /// The relative motion's parts under a count, carried to the next move.
@@ -389,8 +398,12 @@ public struct TouchControls: Sendable {
             lastTap[id] = nil
         case .pointer(let view):
             fling = 0
-            if let first = fingers.first(where: { $0.value.points })?.key {
-                if !steering { fingers[first]?.paired = true }
+            scrolled = 0
+            if let first = fingers.first(where: { $0.value.points }) {
+                if aimAhead != nil, !steering, t - first.value.began <= pairTime {
+                    fingers[first.key]?.paired = true
+                    f.paired = true
+                }
                 break
             }
             // A new absolute click in a letterbox bar must not hit an edge button.
@@ -404,7 +417,7 @@ public struct TouchControls: Sendable {
                 case .rightClick: .right
                 default: nil
                 }
-                place(p, in: view, ahead: f.button == nil)
+                if harvest != .aimed { place(p, in: view, ahead: f.button == nil) }
             }
         case .tool(let x):
             f.before = (tool, trackpad)
@@ -437,6 +450,7 @@ public struct TouchControls: Sendable {
         let from = f.at
         f.at = p
         f.travel = max(f.travel, Self.distance(f.origin, p))
+        if Self.distance(from, p) >= 2 { f.movedAt = t }
         switch targets[f.target].kind {
         case .look:
             move(dx: (p.x - from.x) * lookScale, dy: (p.y - from.y) * lookScale)
@@ -447,14 +461,19 @@ public struct TouchControls: Sendable {
                 if lean >= keyStickPressAt || (f.keys.contains(i) && lean >= keyStickReleaseAt) { f.keys.insert(i) } else { f.keys.remove(i) }
             }
         case .pointer where aimAhead != nil && tool == nil && !trackpad && !steering && beside(touch) != nil:
-            guard let other = beside(touch) else { break }
-            scroll(&f, by: Self.distance(p, other) - Self.distance(from, other) + (p.y - from.y) / 2)
-        case .pointer(let view) where f.points:
+            guard let (id, other) = beside(touch) else { break }
+            if f.travel >= tapSlop {
+                f.paired = true
+                fingers[id]?.paired = true
+            }
+            scroll(by: Self.distance(p, other) - Self.distance(from, other) + (p.y - from.y) / 2)
+        case .pointer(let view) where f.points && !f.paired:
             if tool == .scroll {
-                scroll(&f, by: p.y - from.y)
+                scroll(by: p.y - from.y)
             } else if trackpad {
                 move(dx: (p.x - from.x) * trackpadScale, dy: (p.y - from.y) * trackpadScale)
-            } else {
+            } else if harvest != .aimed || f.travel >= tapSlop {
+                if harvest == .aiming, f.travel >= tapSlop { harvest = .aimed }
                 place(p, in: view, ahead: f.button == nil)
             }
         default:
@@ -466,31 +485,33 @@ public struct TouchControls: Sendable {
     /// A thumb leans on a key stick: play, not a menu.
     private var steering: Bool { fingers.values.contains { !$0.keys.isEmpty } }
 
-    /// Where the other finger on this one's surface is.
-    private func beside(_ touch: Int) -> TouchPoint? {
-        fingers.first { $0.key != touch && $0.value.target == fingers[touch]?.target }?.value.at
+    /// The other finger on this one's surface and where it is; nil with none or more than one.
+    private func beside(_ touch: Int) -> (Int, TouchPoint)? {
+        let others = fingers.filter { $0.key != touch && $0.value.target == fingers[touch]?.target }
+        return others.count == 1 ? others.first.map { ($0.key, $0.value.at) } : nil
     }
 
     /// A tap's press: the pointer to p, then the left button until `pressEnd`. It also tells where a harvest is.
     private mutating func pick(_ p: TouchPoint, in view: TouchRect) {
-        place(p, in: view)
         pressEnd = .infinity
-        guard let b = harvestButton else { return }
+        guard let b = harvestButton else { return place(p, in: view) }
         let at = TouchPoint(x: (p.x - view.x) / view.width, y: (p.y - view.y) / view.height)
+        // The launch goes where the aim was dragged, not where this finger is.
+        if harvest != .aimed || at.x < b.maxX { place(p, in: view) }
         switch harvest {
         case _ where b.contains(at): harvest = .aiming
-        case .aiming where at.x >= b.maxX: harvest = .running(since: now)
-        case .running(let since) where at.x >= b.maxX && now - since < harvestTime: break
+        case .aiming where at.x >= b.maxX, .aimed where at.x >= b.maxX: harvest = .running
+        case .running where at.x >= b.maxX && harvestDone?.contains(at) != true: break
         default: harvest = .off
         }
     }
 
-    /// The wheel's notches for a drag `dy` further down, the part under a notch kept in `f`.
-    private mutating func scroll(_ f: inout Finger, by dy: Double) {
-        f.scrolled += dy
-        let notches = (f.scrolled / scrollStep).rounded(.towardZero)
+    /// The wheel's notches for a drag `dy` further down, the part under a notch kept.
+    private mutating func scroll(by dy: Double) {
+        scrolled += dy
+        let notches = (scrolled / scrollStep).rounded(.towardZero)
         guard notches != 0 else { return }
-        f.scrolled -= notches * scrollStep
+        scrolled -= notches * scrollStep
         events.append(.wheel(Int(notches)))
     }
 
@@ -531,16 +552,19 @@ public struct TouchControls: Sendable {
            Self.distance(f.origin, f.at) < target.frame.width / 4 {
             lastTap[target.id] = t
         }
-        let tapped = t - f.began <= tapTime && f.travel < tapSlop
+        let tapped = t - f.began <= (aimAhead == nil ? tapTime : pickTime) && f.travel < tapSlop
         if case .pointer(let view) = target.kind, f.points {
+            // The next touch may land before this one lifts: it points from here.
+            let rest = order.filter { fingers[$0]?.target == f.target }
+            if aimAhead != nil, let next = rest.first, fingers[next]?.paired == false { fingers[next]?.points = true }
             if f.button == .right { tool = nil }
             if trackpad, tapped { click() }
             // Aiming from the strip while a thumb steers is play, not a menu: the aim stays ahead.
-            if let from = aimAhead, f.button == nil, tool == nil, !f.paired, t - f.began <= pickTime {
+            if let from = aimAhead, f.button == nil, tool == nil, !f.paired, rest.count < 2, t - f.began <= pickTime {
                 let dx = f.at.x - f.origin.x, dy = f.at.y - f.origin.y
                 if f.travel < tapSlop {
                     if !steering || f.at.y - view.y <= view.height * from { pick(f.at, in: view) }
-                } else if case .off = harvest, !steering, abs(dy) >= flickTravel, abs(dy) >= 2 * abs(dx) {
+                } else if case .off = harvest, !steering, t - f.movedAt <= flickRest, abs(dy) >= flickTravel, abs(dy) >= 2 * abs(dx) {
                     fling = Int(dy * flickGain / scrollStep)
                 }
             }
@@ -590,11 +614,12 @@ public struct TouchControls: Sendable {
     /// The finger a harvest's hold is timed for.
     private var waitingToHold: Int? {
         guard case .running = harvest, tool == nil, !trackpad else { return nil }
-        return fingers.first { $0.value.points && $0.value.button == nil && !$0.value.paired }?.key
+        return fingers.first { $0.value.points && $0.value.button == nil && !$0.value.paired && $0.value.travel < holdSlop }?.key
     }
 
     public mutating func releaseAll() {
         harvest = .off
+        scrolled = 0
         fling = 0
         fingers = [:]
         order = []

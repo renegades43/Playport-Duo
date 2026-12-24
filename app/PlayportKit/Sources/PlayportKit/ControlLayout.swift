@@ -168,6 +168,8 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
     public var aimAhead: Double?
     /// With `aimAhead`, the game's own button that starts a harvest, in parts of the picture (HostIOKit TouchControls.harvestButton).
     public var harvestButton: TouchRect?
+    /// With `harvestButton`, where the button that closes a harvest's result may be (HostIOKit TouchControls.harvestDone).
+    public var harvestDone: TouchRect?
 
     public init(id: String, kind: ControlKind = .button, actions: [InputAction], label: String,
                 behaviour: TouchBehaviour = .hold, anchor: ControlAnchor, x: Double, y: Double,
@@ -177,7 +179,7 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
         self.floatingZone = floatingZone; self.tool = tool
     }
 
-    enum CodingKeys: String, CodingKey { case id, kind, actions, label, behaviour, anchor, x, y, width, height, floatingZone, tool, aimAhead, harvestButton }
+    enum CodingKeys: String, CodingKey { case id, kind, actions, label, behaviour, anchor, x, y, width, height, floatingZone, tool, aimAhead, harvestButton, harvestDone }
 
     /// `label` and `behaviour` may be left out (the id, hold).
     public init(from decoder: Decoder) throws {
@@ -196,6 +198,7 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
         tool = try c.decodeIfPresent(PointerTool.self, forKey: .tool)
         aimAhead = try c.decodeIfPresent(Double.self, forKey: .aimAhead)
         harvestButton = try c.decodeIfPresent(TouchRect.self, forKey: .harvestButton)
+        harvestDone = try c.decodeIfPresent(TouchRect.self, forKey: .harvestDone)
     }
 
     /// Where it is in a view of width × height with these safe-area insets: cut
@@ -238,7 +241,8 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
         if let aimAhead {
             guard kind == .pointer, aimAhead > 0, aimAhead < 1 else { return "\(id): only a pointer surface aims ahead, from more than 0 to less than 1" }
         }
-        if let b = harvestButton {
+        if harvestDone != nil, harvestButton == nil { return "\(id): a harvest's end needs a harvest button" }
+        for b in [harvestButton, harvestDone].compactMap({ $0 }) {
             guard aimAhead != nil, b.x >= 0, b.y >= 0, b.width > 0, b.height > 0, b.maxX <= 1, b.maxY <= 1 else {
                 return "\(id): a harvest button is in the picture, on a surface that aims ahead"
             }
