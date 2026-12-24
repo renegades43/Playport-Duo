@@ -26,9 +26,9 @@ player should not have to.
 - **A title may ship its own copy of a preset**, as `layouts` in its compatibility entry, in the form
   the layout editor saves and read by the same code. Drawn: the person's copy, else the title's, else
   the preset. The editor's Reset goes back to the title's. An unusable one fails PlayportKit's tests.
-- **BALL x PIT** starts on Move & aim with pause (Esc), + and − (speed) and Auto (F), each held while
-  the finger is: the game does Auto's toggling. R beside Auto turns a building being placed (build 12;
-  the owner had no way to). Player guides give R no other use.
+- **BALL x PIT** starts on Move & aim with pause (Esc), − and + (speed; zoom in the base) and Auto (F), each held while
+  the finger is: the game does Auto's toggling. R turns a building being placed; player guides give it no other use.
+  It is 22 pt above Auto (build 14): beside it, the owner pressed it by accident. − is beside +, so all fit a 4.7-inch screen.
 - **Its buttons are whole at the right edge**, 12 pt in, by the owner's choice after build 10 had them 64 pt in.
   The Duo's inner screen has no side safe area, so pause starts 61 pt down, under the rounded corner that cut
   build 8's off. They may cover the game's own progress bar and speed icons at that edge.
@@ -37,10 +37,15 @@ player should not have to.
   and letting go takes nothing. A tap, up within 0.35 s without moving, presses the button there for 0.05 s.
   Playport cannot tell what has stats to show: the Build icon and the first building's card are at one
   place on the screen, so its place does not say either. Shooting is Auto's.
-- **A finger's drag scrolls there:** a drag up or down moves the pointer and turns the wheel too, since Playport
-  cannot tell a list from the field (build 13; the owner wants a list to move as on a phone). While a thumb
-  steers it only aims. The game's lists follow the wheel (a player's post on its encyclopedia says so, and calls it
-  slow); no guide gives the wheel a use in a fight. A second finger's drag turns it as well (build 12).
+- **A drag aims, a flick scrolls, two fingers zoom** (build 14). The game's wheel zooms its base and harvest (its own
+  hints say so) and moves its lists. Build 13 turned it with every drag, so aiming a harvest zoomed. Now a finger that
+  lifts within 0.35 s, 40 pt or more up or down from where it landed, turns it a notch a frame, twice as far as the finger
+  went; a slower drag only aims. Two fingers turn it as they drag or pinch, and hold the pointer still. None of it while a thumb steers.
+- **In a harvest a hold is the right button**, the game's "(hold) Speed Up" (build 14, the owner's ask). That button
+  also dismantles a building being moved, and players report losing buildings to it, so a hold must be sure.
+  Playport cannot see the harvest; it follows the taps. A tap on the game's harvest button (`harvestButton`, its place in
+  the picture, optional and only this title's), then one right of that column (the launch), starts it. A tap there more than
+  3 s later, any other tap in the column, Esc, or the in-game menu ends it. Unsure means no press.
 - **Under the character the aim goes up the field.** The game shoots only up its field, so a pointer
   under the character gave a flat shot to one side. From 0.91 of the picture's height, over the next
   0.04, the pointer leaves the finger for the middle height above it. The recording's 1,701 readings of
@@ -51,6 +56,10 @@ player should not have to.
 
 ## Costs
 
+- The harvest button's place is from the owner's screenshots of the Duo's inner screen. If the game moves it, or draws it
+  elsewhere on another shape of screen, a hold does nothing: it fails safe, unless Rearrange moves onto that place.
+- A harvest started without that button, or launched with a tap in the button column, has no hold to speed it up.
+- A slow one-finger drag does not scroll a list: flick it, or use two fingers. A quick up or down flick in the base zooms.
 - A tap on an upgrade takes it at once: its stats need a hold.
 - With Auto off, aiming does not shoot. A tap shoots once.
 - A hold in the stick's zone, the lower left, shows nothing: it is the stick's.

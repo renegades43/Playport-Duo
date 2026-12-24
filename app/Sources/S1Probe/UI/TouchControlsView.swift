@@ -246,6 +246,7 @@ final class OnScreenControls: ObservableObject {
         layout = newLayout
         controls.trackpad = !s.aimsByTouch && UserDefaults.standard.bool(forKey: Self.trackpadKey)
         controls.aimAhead = newLayout?.controls.lazy.compactMap(\.aimAhead).first
+        controls.harvestButton = newLayout?.controls.lazy.compactMap(\.harvestButton).first
         padOn = s.padConnected && launch.running && !duoSplit
         if padOn != loggedPad {
             loggedPad = padOn

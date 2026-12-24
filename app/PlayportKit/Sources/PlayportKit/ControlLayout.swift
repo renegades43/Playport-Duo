@@ -166,6 +166,8 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
     public var tool: PointerTool?
     /// A `pointer` surface where a finger aims and only a tap presses (HostIOKit TouchControls.aimAhead).
     public var aimAhead: Double?
+    /// With `aimAhead`, the game's own button that starts a harvest, in parts of the picture (HostIOKit TouchControls.harvestButton).
+    public var harvestButton: TouchRect?
 
     public init(id: String, kind: ControlKind = .button, actions: [InputAction], label: String,
                 behaviour: TouchBehaviour = .hold, anchor: ControlAnchor, x: Double, y: Double,
@@ -175,7 +177,7 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
         self.floatingZone = floatingZone; self.tool = tool
     }
 
-    enum CodingKeys: String, CodingKey { case id, kind, actions, label, behaviour, anchor, x, y, width, height, floatingZone, tool, aimAhead }
+    enum CodingKeys: String, CodingKey { case id, kind, actions, label, behaviour, anchor, x, y, width, height, floatingZone, tool, aimAhead, harvestButton }
 
     /// `label` and `behaviour` may be left out (the id, hold).
     public init(from decoder: Decoder) throws {
@@ -193,6 +195,7 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
         floatingZone = try c.decodeIfPresent(ControlZone.self, forKey: .floatingZone)
         tool = try c.decodeIfPresent(PointerTool.self, forKey: .tool)
         aimAhead = try c.decodeIfPresent(Double.self, forKey: .aimAhead)
+        harvestButton = try c.decodeIfPresent(TouchRect.self, forKey: .harvestButton)
     }
 
     /// Where it is in a view of width × height with these safe-area insets: cut
@@ -234,6 +237,11 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
         if tool != nil, kind != .tool { return "\(id): only a tool has a tool" }
         if let aimAhead {
             guard kind == .pointer, aimAhead > 0, aimAhead < 1 else { return "\(id): only a pointer surface aims ahead, from more than 0 to less than 1" }
+        }
+        if let b = harvestButton {
+            guard aimAhead != nil, b.x >= 0, b.y >= 0, b.width > 0, b.height > 0, b.maxX <= 1, b.maxY <= 1 else {
+                return "\(id): a harvest button is in the picture, on a surface that aims ahead"
+            }
         }
         if let z = floatingZone {
             guard kind == .stick else { return "\(id): only a stick floats" }

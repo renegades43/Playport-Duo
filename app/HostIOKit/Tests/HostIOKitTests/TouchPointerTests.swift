@@ -544,21 +544,50 @@ extension TouchPointerTests {
         XCTAssertEqual(out.mouse, [])
     }
 
-    /// Two fingers scroll: the second one's drag turns the wheel, over what the first points at, and picks nothing.
-    func testASecondFingerScrolls() {
-        var t = aimFirst
-        t.began(1, at: p(400, 200), time: 0)
-        t.began(2, at: p(500, 200), time: 0.02)
-        _ = t.takeOutput()
-        t.moved(2, at: p(500, 155), time: 0.1)   // 45 up: two notches, 5 carried
-        XCTAssertEqual(t.takeOutput().events, [.wheel(-2)])
-        t.moved(1, at: p(400, 185), time: 0.1)
-        t.moved(2, at: p(500, 140), time: 0.15)
-        guard case .place? = t.takeOutput().events.first else { return XCTFail("the first finger points") }
+    private func wheels(_ out: TouchOutput) -> [TouchPointerEvent] { out.events.filter { if case .wheel = $0 { true } else { false } } }
+
+    /// Two fingers scroll when dragged and zoom when pinched, leave the pointer where it was, and pick nothing.
+    func testTwoFingersScrollAndZoom() {
+        func turned(_ t: inout TouchControls, _ to: [(Int, Double, Double)]) -> Int {
+            for (n, x, y) in to { t.moved(n, at: p(x, y), time: 0.1) }
+            let out = t.takeOutput()
+            XCTAssertEqual(out.events, wheels(out))   // no place: a pinch is not an aim
+            return out.events.reduce(0) { if case .wheel(let n) = $1 { $0 + n } else { $0 } }
+        }
+        func down() -> TouchControls {
+            var t = aimFirst
+            t.began(1, at: p(400, 200), time: 0)
+            t.began(2, at: p(500, 200), time: 0.02)
+            _ = t.takeOutput()
+            return t
+        }
+        var t = down()
+        var steps: [(Int, Double, Double)] = []
+        for y in stride(from: 190.0, through: 140, by: -10) { steps += [(1, 400, y), (2, 500, y)] }
+        XCTAssertEqual(turned(&t, steps), -2)
         t.ended(1, time: 0.2)
         t.ended(2, time: 0.2)
         XCTAssertEqual(t.takeOutput(), TouchOutput())
-        // Without `aimAhead` a second finger still does nothing.
+        t = down()
+        XCTAssertEqual(turned(&t, [(1, 340, 200), (2, 560, 200)]), 6)
+        t = down()
+        XCTAssertEqual(turned(&t, [(1, 420, 200), (2, 480, 200)]), -2)
+        // Resting beside each other they pick nothing either.
+        t = down()
+        t.ended(1, time: 0.2)
+        t.ended(2, time: 0.2)
+        XCTAssertEqual(t.takeOutput(), TouchOutput())
+        // While a thumb steers, the first aims and nothing scrolls.
+        t = aimFirst
+        t.began(3, at: p(100, 300), time: 0)
+        t.moved(3, at: p(100, 250), time: 0.1)
+        t.began(1, at: p(400, 200), time: 0.2)
+        t.began(2, at: p(500, 200), time: 0.2)
+        _ = t.takeOutput()
+        t.moved(2, at: p(500, 100), time: 0.3)
+        t.moved(1, at: p(400, 100), time: 0.3)
+        XCTAssertEqual(t.takeOutput().events, [.place(x: 32768, y: 16384)])
+        // Without `aimAhead` a second finger does nothing.
         var plain = TouchControls(targets: moveAimTargets)
         plain.began(1, at: p(400, 200), time: 0)
         plain.began(2, at: p(500, 200), time: 0)
@@ -567,32 +596,103 @@ extension TouchPointerTests {
         XCTAssertEqual(plain.takeOutput().events, [])
     }
 
-    /// One finger's drag scrolls what it is on and picks nothing; while a thumb steers it only aims.
-    func testOneFingersDragScrollsAMenu() {
-        func wheels(_ out: TouchOutput) -> [TouchPointerEvent] { out.events.filter { if case .wheel = $0 { true } else { false } } }
+    /// An aim turns no wheel, however far it goes: the game zooms its base with it. A flick scrolls after the finger is gone.
+    func testOnlyAFlickScrolls() {
+        /// The notches a drag from (400, 200) that lifts at `end` turns.
+        func notches(_ x: Double, _ y: Double, end: Double, steering: Bool = false, ahead: Double? = 0.91) -> Int {
+            var t = TouchControls(targets: moveAimTargets)
+            t.aimAhead = ahead
+            if steering {
+                t.began(9, at: p(100, 300), time: 0)
+                t.moved(9, at: p(100, 250), time: 0)
+            }
+            t.began(1, at: p(400, 200), time: 0)
+            t.moved(1, at: p(x, y), time: end / 2)
+            XCTAssertEqual(wheels(t.takeOutput()), [])
+            t.ended(1, time: end)
+            XCTAssertEqual(t.takeOutput().mouse, [])
+            var n = 0, time = end
+            while t.needsClock, time < 5 {
+                time += 1.0 / 60
+                t.tick(time: time)
+                for case .wheel(let d) in t.takeOutput().events { XCTAssertEqual(abs(d), 1); n += d }
+            }
+            return n
+        }
+        XCTAssertEqual(notches(405, 100, end: 0.15), -10)
+        XCTAssertEqual(notches(400, 260, end: 0.15), 6)
+        XCTAssertEqual(notches(400, 100, end: 0.6), 0)             // an aim
+        XCTAssertEqual(notches(400, 180, end: 0.15), 0)            // too short
+        XCTAssertEqual(notches(500, 100, end: 0.15), 0)            // sideways
+        XCTAssertEqual(notches(400, 100, end: 0.15, steering: true), 0)
+        XCTAssertEqual(notches(400, 100, end: 0.15, ahead: nil), 0)
+        // The next finger stops it.
         var t = aimFirst
         t.began(1, at: p(400, 200), time: 0)
-        t.moved(1, at: p(404, 191), time: 0.02)   // a tap's tremor turns nothing
-        XCTAssertEqual(wheels(t.takeOutput()), [])
-        t.moved(1, at: p(400, 155), time: 0.1)
-        XCTAssertEqual(wheels(t.takeOutput()), [.wheel(-2)])
+        t.moved(1, at: p(400, 100), time: 0.1)
         t.ended(1, time: 0.15)
-        XCTAssertEqual(t.takeOutput(), TouchOutput())
-        // Sideways turns nothing.
-        t.began(2, at: p(400, 200), time: 1)
-        t.moved(2, at: p(600, 200), time: 1.1)
-        XCTAssertEqual(wheels(t.takeOutput()), [])
-        t.ended(2, time: 1.2)
-        // Steering: the drag is an aim.
-        t.began(3, at: p(100, 300), time: 2)
-        t.moved(3, at: p(100, 250), time: 2.1)
-        t.began(4, at: p(400, 200), time: 2.2)
-        t.moved(4, at: p(400, 100), time: 2.3)
-        XCTAssertEqual(wheels(t.takeOutput()), [])
-        // Without `aimAhead` a drag is the button's.
-        var plain = TouchControls(targets: moveAimTargets)
-        plain.began(1, at: p(400, 200), time: 0)
-        plain.moved(1, at: p(400, 100), time: 0.1)
-        XCTAssertEqual(wheels(plain.takeOutput()), [])
+        XCTAssertTrue(t.needsClock)
+        t.began(2, at: p(400, 200), time: 0.2)
+        XCTAssertFalse(t.needsClock)
+    }
+
+    /// The right button speeds a harvest up and dismantles a building elsewhere: a hold presses it only after the
+    /// harvest button and a launch, until the next menu.
+    func testAHoldSpeedsUpOnlyAHarvest() {
+        let harvest = (50.0, 280.0), rearrange = (50.0, 160.0), field = (400.0, 200.0)
+        var t = TouchControls()
+        func start() {
+            t = TouchControls(targets: moveAimTargets + [
+                TouchTarget(id: "pause", kind: .button(.key(0x1B, []), .hold), frame: TouchRect(x: 740, y: 40, width: 44, height: 30))])
+            t.aimAhead = 0.91
+            t.harvestButton = TouchRect(x: 0, y: 0.635, width: 0.135, height: 0.15)
+        }
+        func pick(_ at: (Double, Double), _ time: Double) {
+            tap(&t, 1, at.0, at.1, at: time)
+            XCTAssertEqual(t.takeOutput().mouse, [.left])
+            t.tick(time: time + 0.5)
+            t.tick(time: time + 0.6)
+            XCTAssertEqual(t.takeOutput().mouse, [])
+        }
+        /// What a finger held a second at `time` presses, with nothing left when it lifts.
+        func held(_ time: Double) -> Set<MouseAction> {
+            t.began(2, at: p(field.0, field.1), time: time)
+            t.tick(time: time + 0.2)
+            XCTAssertEqual(t.takeOutput().mouse, [])
+            t.tick(time: time + 1)
+            let mouse = t.takeOutput().mouse
+            t.ended(2, time: time + 1.1)
+            XCTAssertEqual(t.takeOutput().mouse, [])
+            XCTAssertFalse(t.needsClock)
+            return mouse
+        }
+        start()
+        XCTAssertEqual(held(0), [])
+        pick(field, 2)
+        XCTAssertEqual(held(3), [])
+        pick(harvest, 5)
+        XCTAssertEqual(held(6), [])              // still aiming
+        pick(field, 8)
+        XCTAssertEqual(held(9), [.right])
+        pick(field, 10.2)                        // a hold let go too soon
+        XCTAssertEqual(held(11), [.right])
+        XCTAssertEqual(held(13), [.right])
+        pick(field, 15)                          // the harvest's result
+        XCTAssertEqual(held(16), [])
+        // Any other menu button, Esc or the menu ends it.
+        start(); pick(harvest, 0); pick(rearrange, 1); pick(field, 2)
+        XCTAssertEqual(held(3), [])
+        start(); pick(harvest, 0); pick(field, 1); pick(rearrange, 2); pick(field, 3)
+        XCTAssertEqual(held(4), [])
+        start(); pick(harvest, 0); pick(field, 1); tap(&t, 3, 760, 50, at: 2)
+        XCTAssertEqual(held(3), [])
+        start(); pick(harvest, 0); pick(field, 1); t.releaseAll()
+        XCTAssertEqual(held(3), [])
+        // An aim in a harvest never zooms, not even a quick one.
+        start(); pick(harvest, 0)
+        t.began(1, at: p(400, 200), time: 1)
+        t.moved(1, at: p(400, 100), time: 1.1)
+        t.ended(1, time: 1.15)
+        XCTAssertFalse(t.needsClock)
     }
 }

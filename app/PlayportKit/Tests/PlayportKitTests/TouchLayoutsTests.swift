@@ -97,7 +97,7 @@ final class TouchLayoutsTests: XCTestCase {
                 if layout.control("move")?.label == "Move", layout.control("pause") != nil {
                     let own = layout == ballXPit
                     for t in fixed {
-                        if own, t.id == "rotate" { continue }   // beside Auto
+                        if own, t.id == "slower" { continue }   // beside +
                         if own {
                             XCTAssertEqual(area.maxX - t.frame.maxX, 12, accuracy: 1e-9, "\(what): \(t.id) is not at the side")
                         } else {
@@ -105,6 +105,9 @@ final class TouchLayoutsTests: XCTestCase {
                         }
                         XCTAssertGreaterThanOrEqual(t.frame.y, own ? 60 : 20, "\(what): \(t.id) is at the top")
                     }
+                }
+                if let rotate = fixed.first(where: { $0.id == "rotate" }), let auto = fixed.first(where: { $0.id == "auto" }) {
+                    XCTAssertGreaterThanOrEqual(auto.frame.y - rotate.frame.maxY, 20, "\(what): a thumb on Auto can press R")
                 }
                 for (i, t) in fixed.enumerated() {
                     for z in zones { XCTAssertGreaterThanOrEqual(ControlLayoutTests.gap(t.frame, z), 12, "\(what): \(t.id) is near the zone") }
@@ -161,6 +164,10 @@ final class TouchLayoutsTests: XCTestCase {
         XCTAssertEqual(decode(#"{"id":"p","kind":"pointer","actions":["mouse:left"],"aimAhead":0.9,\#(place)}"#)?.controls.first?.aimAhead, 0.9)
         XCTAssertNil(decode(#"{"id":"p","kind":"pointer","actions":["mouse:left"],"aimAhead":1,\#(place)}"#))
         XCTAssertNil(decode(#"{"id":"b","actions":["key:0x20"],"aimAhead":0.9,\#(place)}"#))
+        let harvest = #""harvestButton":{"x":0,"y":0.6,"width":0.1,"height":0.2}"#
+        XCTAssertEqual(decode(#"{"id":"p","kind":"pointer","actions":["mouse:left"],"aimAhead":0.9,\#(harvest),\#(place)}"#)?.controls.first?.harvestButton,
+                       TouchRect(x: 0, y: 0.6, width: 0.1, height: 0.2))
+        XCTAssertNil(decode(#"{"id":"p","kind":"pointer","actions":["mouse:left"],\#(harvest),\#(place)}"#))
         XCTAssertNil(decode(#"{"id":"t","kind":"tool","actions":[],\#(place)}"#))                    // which tool
         XCTAssertNil(decode(#"{"id":"t","kind":"tool","tool":"scroll","actions":["key:0x20"],\#(place)}"#))
         XCTAssertNil(decode(#"{"id":"b","tool":"scroll","actions":["key:0x20"],\#(place)}"#))         // a tool on a button

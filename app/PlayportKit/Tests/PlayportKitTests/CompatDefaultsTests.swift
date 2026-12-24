@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import BattleNetClientKit
 import Foundation
+import HostIOKit
 import XCTest
 @testable import PlayportKit
 
@@ -213,6 +214,7 @@ final class CompatDefaultsTests: XCTestCase {
         XCTAssertEqual(layout.control("move"), ControlLayout.moveAim().control("move"))
         var pointer = ControlLayout.moveAim().control("pointer")
         pointer?.aimAhead = 0.91
+        pointer?.harvestButton = TouchRect(x: 0, y: 0.635, width: 0.135, height: 0.15)
         XCTAssertEqual(layout.control("pointer"), pointer)
 
         func drawn(_ game: GameControls?, _ defaults: ControlsDefaults = ControlsDefaults()) -> ControlLayout? {
