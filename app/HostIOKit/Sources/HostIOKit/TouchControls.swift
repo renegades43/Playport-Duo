@@ -222,7 +222,8 @@ public enum TouchRoute: Equatable, Sendable {
 ///   so a hold shows what is under it and picks nothing. A tap (`pickTime`, `tapSlop`;
 ///   one in a key stick's zone too) presses the button where it was as it lifts, for
 ///   `pressTime`. In the picture's bottom strip, under a character that only aims up,
-///   the pointer goes up the picture above the finger instead.
+///   the pointer goes up the picture above the finger instead. A second finger's drag there
+///   turns the wheel, as the scroll tool does, so two fingers scroll a menu's list.
 /// - The tools (PointerTool): with right click on, the next press (or trackpad
 ///   tap) is the right button, then the tool is off; hover places the pointer
 ///   (or moves it) and presses nothing; scroll places it where the finger lands
@@ -422,21 +423,27 @@ public struct TouchControls: Sendable {
             }
         case .pointer(let view) where f.points:
             if tool == .scroll {
-                f.scrolled += p.y - from.y
-                let notches = (f.scrolled / scrollStep).rounded(.towardZero)
-                if notches != 0 {
-                    f.scrolled -= notches * scrollStep
-                    events.append(.wheel(Int(notches)))
-                }
+                scroll(&f, by: p.y - from.y)
             } else if trackpad {
                 move(dx: (p.x - from.x) * trackpadScale, dy: (p.y - from.y) * trackpadScale)
             } else {
                 place(p, in: view, ahead: f.button == nil)
             }
+        case .pointer where aimAhead != nil:
+            scroll(&f, by: p.y - from.y)
         default:
             break
         }
         fingers[touch] = f
+    }
+
+    /// The wheel's notches for a drag `dy` further down, the part under a notch kept in `f`.
+    private mutating func scroll(_ f: inout Finger, by dy: Double) {
+        f.scrolled += dy
+        let notches = (f.scrolled / scrollStep).rounded(.towardZero)
+        guard notches != 0 else { return }
+        f.scrolled -= notches * scrollStep
+        events.append(.wheel(Int(notches)))
     }
 
     /// Relative motion in counts (fractions carried): a move event when a whole count is due.

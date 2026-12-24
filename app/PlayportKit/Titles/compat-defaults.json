@@ -16,9 +16,10 @@
         {"id": "pause", "actions": ["key:0x1B"], "label": "❚❚", "anchor": "topTrailing", "x": -34, "y": 76, "width": 44, "height": 30},
         {"id": "faster", "actions": ["key:0xBB"], "label": "+", "anchor": "trailing", "x": -34, "y": -56, "width": 44, "height": 44},
         {"id": "slower", "actions": ["key:0xBD"], "label": "−", "anchor": "trailing", "x": -34, "y": -4, "width": 44, "height": 44},
-        {"id": "auto", "actions": ["key:0x46"], "label": "Auto", "anchor": "bottomTrailing", "x": -44, "y": -84, "width": 64, "height": 64}
+        {"id": "auto", "actions": ["key:0x46"], "label": "Auto", "anchor": "bottomTrailing", "x": -44, "y": -84, "width": 64, "height": 64},
+        {"id": "rotate", "actions": ["key:0x52"], "label": "R", "anchor": "bottomTrailing", "x": -110, "y": -84, "width": 44, "height": 44}
       ]}},
-      "reason": "This game plays by touch: your left thumb moves, a finger anywhere else aims where it is. Auto starts and stops shooting. Tap to pick. Hold a finger on an upgrade to see it first; letting go picks nothing. + and − change the speed."
+      "reason": "This game plays by touch: your left thumb moves, a finger anywhere else aims where it is. Auto starts and stops shooting. Tap to pick. Hold a finger on an upgrade to see it first; letting go picks nothing. + and − change the speed. R turns a building. Drag two fingers to scroll a list."
     },
     "bnet-wow": {
       "settings": {"runtime": "env.FEX_HOSTFEATURES=disableafp,disableavx"},

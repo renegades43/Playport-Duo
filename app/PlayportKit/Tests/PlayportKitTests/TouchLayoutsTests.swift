@@ -97,6 +97,7 @@ final class TouchLayoutsTests: XCTestCase {
                 if layout.control("move")?.label == "Move", layout.control("pause") != nil {
                     let own = layout == ballXPit
                     for t in fixed {
+                        if own, t.id == "rotate" { continue }   // beside Auto
                         if own {
                             XCTAssertEqual(area.maxX - t.frame.maxX, 12, accuracy: 1e-9, "\(what): \(t.id) is not at the side")
                         } else {

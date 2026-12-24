@@ -205,9 +205,9 @@ final class CompatDefaultsTests: XCTestCase {
         XCTAssertEqual(entry.controls, .moveAim)
         XCTAssertEqual(entry.settings, LaunchSettings())
         let layout = try XCTUnwrap(entry.layouts[.moveAim])
-        XCTAssertEqual(layout.controls.map(\.id), ["pointer", "move", "pause", "faster", "slower", "auto"])
-        XCTAssertEqual(["pause", "faster", "slower", "auto"].map { layout.control($0)?.actions },
-                       [[.key(0x1B, [])], [.key(0xBB, [])], [.key(0xBD, [])], [.key(0x46, [])]])
+        XCTAssertEqual(layout.controls.map(\.id), ["pointer", "move", "pause", "faster", "slower", "auto", "rotate"])
+        XCTAssertEqual(["pause", "faster", "slower", "auto", "rotate"].map { layout.control($0)?.actions },
+                       [[.key(0x1B, [])], [.key(0xBB, [])], [.key(0xBD, [])], [.key(0x46, [])], [.key(0x52, [])]])
         XCTAssertEqual(Set(layout.controls.map(\.behaviour)), [.hold])
         // The parts it shares with the preset stay the preset's, but here a finger aims and only a tap presses.
         XCTAssertEqual(layout.control("move"), ControlLayout.moveAim().control("move"))
