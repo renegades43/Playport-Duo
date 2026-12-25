@@ -768,6 +768,14 @@ extension TouchPointerTests {
         }
         start()
         XCTAssertEqual(held(0), [])
+        // The harvest button greyed out: the picture still shows the base, where the right button dismantles.
+        start(); pick(harvest, 0)
+        pick(field, 1)
+        t.inBase = true
+        XCTAssertEqual(held(2), [])
+        t.inBase = false
+        XCTAssertEqual(held(4), [.right])
+        start()
         pick(field, 2)
         XCTAssertEqual(held(3), [])
         pick(harvest, 5)

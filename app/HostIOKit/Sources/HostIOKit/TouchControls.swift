@@ -73,9 +73,11 @@ public struct TouchTarget: Equatable, Sendable {
     public var id: String
     public var kind: Kind
     public var frame: TouchRect
+    /// What a held button holds too, pressed first (Shift of a Shift + click).
+    public var with: InputAction?
 
-    public init(id: String, kind: Kind, frame: TouchRect) {
-        self.id = id; self.kind = kind; self.frame = frame
+    public init(id: String, kind: Kind, frame: TouchRect, with: InputAction? = nil) {
+        self.id = id; self.kind = kind; self.frame = frame; self.with = with
     }
 
     /// Where a touch starting at p takes this control.
@@ -286,6 +288,8 @@ public struct TouchControls: Sendable {
     public var harvestButton: TouchRect?
     /// Where the button that closes a harvest's result may be, in parts of the picture: a tap there ends the harvest.
     public var harvestDone: TouchRect?
+    /// The picture shows the base (SceneMark): no harvest runs there, and its right button dismantles, so a hold never presses it.
+    public var inBase = false
     /// A hold that speeds a harvest up stays this near where it landed: a thumb rolls, a drag goes further.
     public var holdSlop = 20.0
     /// Two fingers landing within this many seconds are one gesture; later, the second is the next touch.
@@ -306,6 +310,8 @@ public struct TouchControls: Sendable {
     public private(set) var sticky: [String: Sticky] = [:]
 
     public private(set) var targets: [TouchTarget]
+    /// The controls not shown now: no touch finds them. A finger already on one keeps it.
+    public var hidden: Set<String> = []
 
     private struct Finger: Sendable {
         var target: Int
@@ -385,7 +391,7 @@ public struct TouchControls: Sendable {
     /// sticks' zones, then the surfaces under everything (a look area).
     public func target(at p: TouchPoint) -> Int? {
         for layer in 0...2 {
-            if let i = targets.indices.first(where: { targets[$0].layer == layer && targets[$0].takes(p) }) { return i }
+            if let i = targets.indices.first(where: { targets[$0].layer == layer && !hidden.contains(targets[$0].id) && targets[$0].takes(p) }) { return i }
         }
         return nil
     }
@@ -655,7 +661,7 @@ public struct TouchControls: Sendable {
 
     /// The finger a harvest's hold is timed for.
     private var waitingToHold: Int? {
-        guard case .running = harvest, tool == nil, !trackpad else { return nil }
+        guard case .running = harvest, !inBase, tool == nil, !trackpad else { return nil }
         return fingers.first {
             $0.value.points && $0.value.button == nil && !$0.value.paired && $0.value.travel < holdSlop && others($0.key).isEmpty
         }?.key
@@ -738,6 +744,7 @@ public struct TouchControls: Sendable {
             switch targets[f.target].kind {
             case .button(let a, .hold):
                 out.apply(a)
+                if let with = targets[f.target].with { out.apply(with) }
             case .button(let a, .repeat):
                 let phase = (now - f.began).truncatingRemainder(dividingBy: repeatInterval)
                 if phase < repeatInterval / 2 { out.apply(a) }

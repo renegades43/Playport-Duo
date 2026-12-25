@@ -1024,6 +1024,48 @@ private struct BorderSample: @unchecked Sendable {
     }
 }
 
+/// Whether the frame on screen shows a layout's scene (HostIOKit SceneMark). As BorderSample: its corner
+/// copied on the GPU, looked at off the UI thread.
+struct SceneReader: @unchecked Sendable {
+    private let buffer: any MTLBuffer
+    private let width: Int, height: Int, rowPitch: Int
+    @MainActor private static var queue: (any MTLCommandQueue)?
+
+    /// nil when there is no frame to read or it has another shape than the mark's.
+    @MainActor
+    static func read(_ mark: SceneMark) async -> Bool? {
+        guard let texture = PacedMetalLayer.lastPresented else { return nil }
+        switch texture.pixelFormat {
+        case .bgra8Unorm, .bgra8Unorm_srgb, .rgba8Unorm, .rgba8Unorm_srgb: break
+        default: return nil
+        }
+        guard (64...4096).contains(texture.width), (64...4096).contains(texture.height), texture.sampleCount == 1,
+              mark.judges(width: texture.width, height: texture.height),
+              !texture.isFramebufferOnly, texture.storageMode != .memoryless,
+              texture.textureType == .type2D || texture.textureType == .type2DArray else { return nil }
+        if queue?.device !== texture.device { queue = texture.device.makeCommandQueue() }
+        let part = mark.pixels(height: texture.height), w = min(part.width, texture.width), h = part.height
+        let pitch = ((w * 4 + 255) / 256) * 256
+        guard let buffer = texture.device.makeBuffer(length: pitch * h, options: .storageModeShared),
+              let commands = queue?.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder() else { return nil }
+        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                  sourceSize: MTLSize(width: w, height: h, depth: 1), to: buffer,
+                  destinationOffset: 0, destinationBytesPerRow: pitch, destinationBytesPerImage: 0)
+        blit.endEncoding()
+        let copy = SceneReader(buffer: buffer, width: w, height: h, rowPitch: pitch)
+        return await withCheckedContinuation { continuation in
+            commands.addCompletedHandler { result in
+                guard result.status == .completed else { continuation.resume(returning: nil); return }
+                DispatchQueue.global(qos: .utility).async {
+                    let bytes = UnsafeRawBufferPointer(start: copy.buffer.contents(), count: copy.buffer.length)
+                    continuation.resume(returning: mark.matches(bytes, width: copy.width, height: copy.height, rowBytes: copy.rowPitch))
+                }
+            }
+            commands.commit()
+        }
+    }
+}
+
 /// Keep the drawable's logical bounds and native scale stable. Only its
 /// presentation is transformed, leaving GDI dialogs and touch controls in place.
 private final class GamePictureView: UIView {

@@ -165,8 +165,8 @@ final class ControllerMapTests: XCTestCase {
         _ = m.physical(slot: 0, pad { $0.rightTrigger = 0.9; $0.leftTrigger = 0.6 })
         XCTAssertEqual(m.takeOutputs(), [.pointer(flags: Pointer.leftDown, data: 0), .pointer(flags: Pointer.rightDown, data: 0)])
         _ = m.physical(slot: 0, pad { $0.lx = 0.8; $0.ly = 0.8 })
-        XCTAssertEqual(m.takeOutputs(), [.key(0x44, down: true), .key(0x57, down: true),
-                                         .pointer(flags: Pointer.leftUp, data: 0), .pointer(flags: Pointer.rightUp, data: 0)])
+        XCTAssertEqual(m.takeOutputs(), [.pointer(flags: Pointer.leftUp, data: 0), .pointer(flags: Pointer.rightUp, data: 0),
+                                         .key(0x44, down: true), .key(0x57, down: true)])
         _ = m.physical(slot: 0, pad { $0.rx = -1 })
         XCTAssertEqual(m.takeOutputs(), [.key(0x57, down: false), .key(0x44, down: false)])
         XCTAssertTrue(m.needsClock)

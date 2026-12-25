@@ -263,8 +263,8 @@ final class MappedPadTests: XCTestCase {
         XCTAssertEqual(mixer.physical(slot: 2, pad(buttons: PadMapping.back)), PadValues())
         XCTAssertEqual(mixer.takeOutputs(), [.key(0x09, down: true)])
         XCTAssertEqual(mixer.physical(slot: 0, pad(buttons: PadMapping.start)), PadValues())
-        XCTAssertEqual(mixer.takeOutputs(), [.key(0x44, down: false), .key(0x31, down: false), .key(0x20, down: false),
-                                             .key(0x1B, down: true), .pointer(flags: Pointer.leftUp, data: 0)])
+        XCTAssertEqual(mixer.takeOutputs(), [.pointer(flags: Pointer.leftUp, data: 0), .key(0x44, down: false), .key(0x31, down: false),
+                                             .key(0x20, down: false), .key(0x1B, down: true)])
         // The pad leaves: what it held goes up.
         XCTAssertEqual(mixer.physicalLeft(slot: 2), .disconnect)
         XCTAssertEqual(mixer.takeOutputs(), [.key(0x09, down: false)])
@@ -352,7 +352,7 @@ final class MappedPadTests: XCTestCase {
         _ = mixer.physical(slot: 0, pad(buttons: PadMapping.a, rt: 255))
         XCTAssertEqual(mixer.takeOutputs(), [.key(0x20, down: true), .pointer(flags: Pointer.leftDown, data: 0)])
         mixer.hold(.menu, true)
-        XCTAssertEqual(mixer.takeOutputs(), [.key(0x20, down: false), .pointer(flags: Pointer.leftUp, data: 0)])
+        XCTAssertEqual(mixer.takeOutputs(), [.pointer(flags: Pointer.leftUp, data: 0), .key(0x20, down: false)])
         _ = mixer.physical(slot: 0, pad(buttons: PadMapping.a | PadMapping.b, rt: 255))
         XCTAssertEqual(mixer.takeOutputs(), [])
         mixer.hold(.dialog, true)

@@ -204,12 +204,16 @@ public struct InputMixer: Sendable {
     }
 
     /// Keys and mouse buttons held by the controls and the mapped pads together,
-    /// against what is down: downs (a chord's modifiers first) and ups (last pressed first).
+    /// against what is down: downs (a chord's modifiers first) and ups (mouse buttons, then keys, last pressed first).
     private mutating func edges() -> [MixerOutput] {
         var out: [MixerOutput] = []
         var keys = touchKeys, mouse = touchMouse
         for m in mapped.values { keys.formUnion(m.keys); mouse.formUnion(m.buttons) }
         let want = Self.virtualKeys(keys)
+        // Buttons go up before the keys, so a Shift + click ends with Shift still down.
+        for m in [MouseAction.left, .right, .middle] where buttonsDown.contains(m) && !mouse.contains(m) {
+            if let flags = Self.buttonFlags(m) { out.append(.pointer(flags: flags.up, data: 0)) }
+        }
         for vk in keysDown.reversed() where !want.contains(vk) { out.append(.key(vk, down: false)) }
         var kept = keysDown.filter(want.contains)
         // A new chord whose key is down without its modifiers: that key again after them.
@@ -223,10 +227,8 @@ public struct InputMixer: Sendable {
         let new = want.filter { !kept.contains($0) }
         for vk in new { out.append(.key(vk, down: true)) }
         keysDown = kept + new   // in press order: ups go last pressed first
-        for m in [MouseAction.left, .right, .middle] {
-            let was = buttonsDown.contains(m), now = mouse.contains(m)
-            guard was != now, let flags = Self.buttonFlags(m) else { continue }
-            out.append(.pointer(flags: now ? flags.down : flags.up, data: 0))
+        for m in [MouseAction.left, .right, .middle] where !buttonsDown.contains(m) && mouse.contains(m) {
+            if let flags = Self.buttonFlags(m) { out.append(.pointer(flags: flags.down, data: 0)) }
         }
         buttonsDown = mouse.intersection([.left, .right, .middle])
         return out

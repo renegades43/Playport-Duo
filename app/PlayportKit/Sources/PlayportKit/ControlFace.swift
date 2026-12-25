@@ -49,8 +49,11 @@ extension Control {
 
     /// The label alone, without its key's cap: Move & aim's buttons read as a touch game's ("Auto", not F over AUTO).
     public var plainFace: ControlFace {
-        guard kind == .button, case .key = actions.first else { return face }
-        return ControlFace(cap: .text(label), caption: nil)
+        guard kind == .button else { return face }
+        switch actions.first {
+        case .key, .mouse: return ControlFace(cap: .text(label), caption: nil)
+        default: return face
+        }
     }
 
     /// A key stick's four keys' names (up, down, left, right); nil for any other control.

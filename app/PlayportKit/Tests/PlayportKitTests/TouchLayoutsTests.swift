@@ -97,7 +97,7 @@ final class TouchLayoutsTests: XCTestCase {
                 if layout.control("move")?.label == "Move", layout.control("pause") != nil {
                     let own = layout == ballXPit
                     for t in fixed {
-                        if own, t.id == "slower" { continue }   // beside +
+                        if own, ["slower", "rearrange", "dismantle"].contains(t.id) { continue }   // beside another
                         if own {
                             XCTAssertEqual(area.maxX - t.frame.maxX, 12, accuracy: 1e-9, "\(what): \(t.id) is not at the side")
                         } else {
@@ -108,6 +108,11 @@ final class TouchLayoutsTests: XCTestCase {
                 }
                 if let rotate = fixed.first(where: { $0.id == "rotate" }), let auto = fixed.first(where: { $0.id == "auto" }) {
                     XCTAssertGreaterThanOrEqual(auto.frame.y - rotate.frame.maxY, 20, "\(what): a thumb on Auto can press R")
+                }
+                if let dismantle = fixed.first(where: { $0.id == "dismantle" }) {
+                    for t in fixed where t.id != "dismantle" {
+                        XCTAssertGreaterThanOrEqual(ControlLayoutTests.gap(t.frame, dismantle.frame), 16, "\(what): a finger on \(t.id) can dismantle")
+                    }
                 }
                 for (i, t) in fixed.enumerated() {
                     for z in zones { XCTAssertGreaterThanOrEqual(ControlLayoutTests.gap(t.frame, z), 12, "\(what): \(t.id) is near the zone") }

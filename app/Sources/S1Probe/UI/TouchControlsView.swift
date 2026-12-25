@@ -61,6 +61,9 @@
 // - Move & aim: the same surface with a W A S D stick, always tap to click
 //   whatever the switch was left on, no magnifier (ControlsState.aimsByTouch),
 //   and its keys drawn as a touch game's (ControlFace.plainFace).
+// - Controls for one scene of the game (PlayportKit Control.inScene): while the
+//   layout has some, the frame on screen is read a few times a second (HostIO's
+//   SceneReader), and they go, touches too, while the game shows another scene.
 // - The touch keyboard (HostIOKit TouchKeyboard; TouchKeyboard.dc.html): a
 //   layout's keyboard key, its own close key (both `playport:keyboard`,
 //   HostIO.send) and the in-game menu's Touch keyboard row open and close it.
@@ -209,6 +212,42 @@ final class OnScreenControls: ObservableObject {
         place()
     }
 
+    /// Whether the game shows the scene some of the layout's controls are for (SceneMark), read while they are drawn.
+    private var scene = SceneWatch()
+    private var sceneTask: Task<Void, Never>?
+
+    private func watchScene() {
+        guard drawn, let layout, !layout.sceneControls.isEmpty, let mark = layout.controls.lazy.compactMap(\.scene).first else {
+            sceneTask?.cancel()
+            sceneTask = nil
+            controls.hidden = []
+            controls.inBase = false
+            return
+        }
+        controls.hidden = scene.on == false ? layout.sceneControls : []
+        controls.inBase = scene.on == true
+        guard sceneTask == nil else { return }
+        sceneTask = Task { [weak self] in
+            while !Task.isCancelled {
+                if UIApplication.shared.applicationState == .active {
+                    let seen = await SceneReader.read(mark)
+                    guard !Task.isCancelled else { return }
+                    self?.sceneSeen(seen)
+                }
+                try? await Task.sleep(for: .milliseconds(400))
+            }
+        }
+    }
+
+    private func sceneSeen(_ seen: Bool?) {
+        let was = scene.on
+        scene.observe(seen)
+        guard scene.on != was else { return }
+        Self.log("scene " + (scene.on.map { $0 ? "on" : "off" } ?? "unknown"))
+        watchScene()
+        view?.refresh()
+    }
+
     private var duoSplit = false
     func setDuoSplit(_ split: Bool) {
         guard split != duoSplit else { return }
@@ -256,6 +295,11 @@ final class OnScreenControls: ObservableObject {
             loggedPad = padOn
             Self.log(padOn ? "player 1 is the controls' pad (\(s.layout.title))" : "the controls' pad left player 1")
         }
+        if layoutChanged {
+            sceneTask?.cancel()   // the next layout may look for another scene
+            sceneTask = nil
+        }
+        watchScene()
         if layoutChanged { place() }
         if !drawn { controls.releaseAll() }
         publish()
@@ -432,6 +476,7 @@ final class TouchControlsView: UIView {
         }
         let held = model.controls.held, out = model.controls.output
         for (id, v) in views {
+            v.isHidden = model.controls.hidden.contains(id)
             v.show(held: held.contains(id), pad: out.pad, keys: out.keys, stick: model.controls.stick(id))
         }
     }

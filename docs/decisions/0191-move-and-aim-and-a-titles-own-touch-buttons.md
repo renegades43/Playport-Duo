@@ -47,6 +47,16 @@ player should not have to.
   the picture, optional and only this title's), then one right of that column (the launch), starts it. A tap where
   the result's Cool button may be (`harvestDone`), any other tap in the column, Esc, or the in-game menu ends it; time
   does not, as a harvest's clock grows. A finger that has moved over 20 pt is a drag and never presses it.
+- **Move and Dismantle act where the pointer was left** (build 16, the owner's ask). The game's card for a building gives
+  both: Shift and the left button picks it up, the right button dismantles it. A touch on the building leaves the pointer
+  there, so Move is Shift around a click (`with`, a second thing a button holds) and Dismantle the right button. The
+  building then follows a drag, a tap puts it down, and R turns it. Mouse buttons now go up before keys in every
+  layout, so Shift outlasts its click. Dismantle is 16 pt or more from every other button.
+- **R, Move and Dismantle show only in the base** (the owner's ask). Nothing the game sends out says where it is, so
+  Playport looks: the column of base buttons at the left of the picture is there in the base and nowhere else (`scene`, 6 by 24
+  cells of brightness). About twice a second the frame's corner is compared with it. In 22 frames of
+  the owner's recordings and screenshots the base scored 0.93 or higher and the harvest, Build menu and settings 0.33 or lower;
+  the line is 0.75. Until the column was seen once since the start, and on a screen of another shape, they all show.
 - **The launch goes where the aim was dragged.** After a drag or a hold, the tap that launches leaves the pointer. With neither, it aims too.
 - **A finger of three picks nothing** until it lifts: three is the menu's tap, whose lifts now arrive before it is recognised.
 - **The pointer waits for a press to end** before it follows the next finger: moved under the button, a click is a drag.
@@ -61,12 +71,16 @@ player should not have to.
 
 ## Costs
 
+- That Shift + click and the right button work this way through Playport, and whether Dismantle asks first, is not proven on a phone.
+- No frame of a fight was at hand for the scene; only the harvest, the menus and Control Center were.
+- On a screen that is not about the Duo's inner one's shape, R, Move and Dismantle always show.
+- The game's own mode for moving several buildings at once needs a drawn box, which a drag here does not do: it only aims.
 - The harvest button's place is from the owner's screenshots of the Duo's inner screen. If the game moves it, or draws it
   elsewhere on another shape of screen, a hold does nothing: it fails safe, unless Rearrange moves onto that place.
 - A harvest started without that button, or launched with a tap in the button column, has no hold to speed it up.
 - A slow one-finger drag does not scroll a list: flick it, or use two fingers. A quick up or down flick in the base zooms.
 - After a harvest its button is greyed out. A tap on it, then one beside it, still counts as a launch: a still hold is then
-  the right button until the next tap in the column. After a drag between the two, that tap also clicks where the drag ended.
+  the right button until the next tap in the column, unless Playport sees the base (`inBase`, build 16). After a drag between the two, that tap also clicks where the drag ended.
 - A hold let go within 0.35 s where Cool would be ends the speeding up for that harvest.
 - Cool's place is from one recording with one resource listed. The area leaves room for a longer list, unproven.
 - A tap on an upgrade takes it at once: its stats need a hold.

@@ -424,6 +424,7 @@ public struct LayoutEditor: Equatable, Sendable {
         edit(id) { c in
             if c.kind == .button, c.label == Self.label(c.actions[0]) { c.label = Self.label(a) }
             c.actions[slot] = a
+            c.with = nil
         }
     }
 

@@ -12,15 +12,18 @@
       "controls": "moveAim",
       "layouts": {"moveAim": {"version": 3, "controls": [
         {"id": "pointer", "kind": "pointer", "actions": ["mouse:left"], "label": "Aim", "anchor": "center", "x": 0, "y": 0, "width": 4000, "height": 4000, "aimAhead": 0.91,
-         "harvestButton": {"x": 0, "y": 0.635, "width": 0.135, "height": 0.15}, "harvestDone": {"x": 0.38, "y": 0.58, "width": 0.24, "height": 0.3}},
+         "harvestButton": {"x": 0, "y": 0.635, "width": 0.135, "height": 0.15}, "harvestDone": {"x": 0.38, "y": 0.58, "width": 0.24, "height": 0.3},
+         "scene": {"aspect": 1.42, "width": 0.18, "height": 0.72, "columns": 6, "cells": "00060a16233109534d56674b10456d9e633a174798c86b401c5d5d667a4f21533234525025726e76805827678f848f492a627770844c2d6f898596562f674244645a317b777e876231777db093563370b3f997543375839c975c357753557762367f767b886735808ebc995c3473f8ff915533748199995c33855759816a326b6268e487307baac1fa9c2d699b80964f"}},
         {"id": "move", "kind": "stick", "actions": ["key:0x57", "key:0x53", "key:0x41", "key:0x44"], "label": "Move", "anchor": "bottomLeading", "x": 96, "y": -84, "width": 104, "height": 104, "floatingZone": {"anchor": "bottomLeading", "width": 240, "height": 210}},
         {"id": "pause", "actions": ["key:0x1B"], "label": "❚❚", "anchor": "topTrailing", "x": -34, "y": 76, "width": 44, "height": 30},
         {"id": "faster", "actions": ["key:0xBB"], "label": "+", "anchor": "trailing", "x": -34, "y": -40, "width": 44, "height": 44},
         {"id": "slower", "actions": ["key:0xBD"], "label": "−", "anchor": "trailing", "x": -90, "y": -40, "width": 44, "height": 44},
         {"id": "auto", "actions": ["key:0x46"], "label": "Auto", "anchor": "bottomTrailing", "x": -44, "y": -84, "width": 64, "height": 64},
-        {"id": "rotate", "actions": ["key:0x52"], "label": "R", "anchor": "bottomTrailing", "x": -34, "y": -160, "width": 44, "height": 44}
+        {"id": "rotate", "actions": ["key:0x52"], "label": "R", "anchor": "bottomTrailing", "x": -34, "y": -160, "width": 44, "height": 44, "inScene": true},
+        {"id": "rearrange", "actions": ["mouse:left"], "with": "key:0x10", "label": "Move", "anchor": "bottomTrailing", "x": -98, "y": -160, "width": 60, "height": 44, "inScene": true},
+        {"id": "dismantle", "actions": ["mouse:right"], "label": "Dismantle", "anchor": "bottomTrailing", "x": -138, "y": -84, "width": 84, "height": 44, "inScene": true}
       ]}},
-      "reason": "This game plays by touch: your left thumb moves, a finger anywhere else aims where it is. Auto starts and stops shooting. Tap to pick. Hold a finger on an upgrade to see it first; letting go picks nothing. + and − change the speed. R turns a building. Flick a list to scroll it. Pinch to zoom. In a harvest, tap to launch, then hold to speed it up."
+      "reason": "This game plays by touch: your left thumb moves, a finger anywhere else aims where it is. Auto starts and stops shooting. Tap to pick. Hold a finger on an upgrade to see it first; letting go picks nothing. + and − change the speed. In your base, touch a building, then Move picks it up, a tap puts it down and R turns it; Dismantle takes it apart. Flick a list to scroll it. Pinch to zoom. In a harvest, tap to launch, then hold to speed it up."
     },
     "bnet-wow": {
       "settings": {"runtime": "env.FEX_HOSTFEATURES=disableafp,disableavx"},
