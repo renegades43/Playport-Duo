@@ -7,17 +7,19 @@ import tarfile
 
 from assemble import BUNDLE, URL, digest, listing, require
 
-TAG = "duo-test-0.5.15.9-b15"
-REVISION = "b0e9bd97cde8dd1e2e1e6a72e0b0ee3087fa50ae"
-IPA = "Playport-Duo-0.5.15.9-Touch-b15.ipa"
+TAG = "duo-test-0.5.15.10-b16"
+REVISION = "293b0f8d385c0f55d49e9999d0e8db5c9a47e3e9"
+IPA = "Playport-Duo-0.5.15.10-Touch-b16.ipa"
 SOURCE = "Playport-Duo-source.tar.gz"
-HASH = "8096a17ef8aa9267c6b399a34f4283201fde1283073ba9a4d0eaaea4d625fea4"
-SOURCE_HASH = "1642bbc684c3e5a20ac1957a4d6931662d024cfddb67a74c1b32b3da2513be86"
+HASH = "24622c55264d78d7f202ae8c6a6164b7004f0429b562296c5e320d8ce41b02e8"
+SOURCE_HASH = "999c3dfc9da28e862440a606c6f06dc09e9929a53cb07d4cfdb428322aa12e40"
 FEED = "https://raw.githubusercontent.com/renegades43/Playport-Duo/feather-test/source.json"
-NOTES = ("Touch controls test · 0.5.15.9 build 15. New in BALL x PIT: aiming a harvest no longer zooms the screen, and "
-         "holding a finger after you launch speeds the harvest up. Flick a list to scroll it, and use two fingers to zoom. "
-         "R, which turns a building, now sits above Auto. "
-         "A three-finger tap for the menu should no longer click in the game. Not tested on a phone yet. "
+NOTES = ("Touch controls test · 0.5.15.10 build 16. New in BALL x PIT: in your base, touch a building, then tap Move to "
+         "rearrange it or Dismantle to take it apart. Both stay dim until you touch a building. R, Move and Dismantle should show "
+         "only in your base, though they can show elsewhere until your base is first seen. Try Dismantle on a cheap building "
+         "first. Not tested on a phone yet. "
+         "From build 15: aiming a harvest no longer zooms the screen, and holding a finger after you launch speeds the harvest "
+         "up. Flick a list to scroll it, and use two fingers to zoom. "
          "From build 13: shaders take less work to prepare, which should shorten the first-time stutter; the first launch of "
          "each game after that update may stutter more. Report a problem includes speed figures. "
          "From build 11: in BALL x PIT one tap picks, and holding a finger on an upgrade shows it first. Aiming doesn’t shoot "
@@ -32,14 +34,14 @@ NOTES = ("Touch controls test · 0.5.15.9 build 15. New in BALL x PIT: aiming a 
 
 def feed(ipa):
     require(digest(ipa) == HASH, "Wrong cellular IPA")
-    source = listing(ipa, "0.5.15.9", REVISION)
+    source = listing(ipa, "0.5.15.10", REVISION)
     app = source["apps"][0]
     item = app["versions"][0]
-    require(item["buildVersion"] == "15" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
+    require(item["buildVersion"] == "16" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
     source.update(name="Playport Duo Test", identifier=BUNDLE + ".source.test",
                   website=f"{URL}/releases/tag/{TAG}")
     download = f"{URL}/releases/download/{TAG}/{IPA}"
-    item.update(downloadURL=download, date="2026-12-25T00:15:20Z", localizedDescription=NOTES)
+    item.update(downloadURL=download, date="2026-12-25T20:41:41Z", localizedDescription=NOTES)
     app.update(name="Playport Duo Test", versionDate=item["date"], downloadURL=download,
                buildVersion=item["buildVersion"], versionDescription=NOTES,
                localizedDescription="Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. " + NOTES)

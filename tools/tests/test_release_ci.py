@@ -87,7 +87,7 @@ def executable_lines(text):
 
 DUO_SHA = "17006b59e2d82319cc956f1ccf4b41cdd02d035aad805ff721a984f559d20ea8"
 
-UPDATES_SHA = "e30421ee47e302a3ef62ff22609f23b06e4d4d0b5737af0fb490e04cc7585bbd"
+UPDATES_SHA = "33542a7ba4713b0ccce5b96a91208e074aa483add0c7c63acfe0cfa785e122e0"
 
 
 def workflow_problems(directory, duo=False):
