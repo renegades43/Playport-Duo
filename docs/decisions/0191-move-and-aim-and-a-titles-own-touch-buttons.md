@@ -52,11 +52,14 @@ player should not have to.
   there, so Move is Shift around a click (`with`, a second thing a button holds) and Dismantle the right button. The
   building then follows a drag, a tap puts it down, and R turns it. Mouse buttons now go up before keys in every
   layout, so Shift outlasts its click. Dismantle is 16 pt or more from every other button.
+- **Move and Dismantle click only what was just touched** (`forSpot`, after a review). They click once as the finger lifts, still on
+  the button and not one of three. A zoom, a flick, the stick, a new scene or a click before it means
+  touching a building first; until then they are dim. In the base a finger always places the pointer where it is, whatever a harvest left behind.
 - **R, Move and Dismantle show only in the base** (the owner's ask). Nothing the game sends out says where it is, so
   Playport looks: the column of base buttons at the left of the picture is there in the base and nowhere else (`scene`, 6 by 24
   cells of brightness). About twice a second the frame's corner is compared with it. In 22 frames of
   the owner's recordings and screenshots the base scored 0.93 or higher and the harvest, Build menu and settings 0.33 or lower;
-  the line is 0.75. Until the column was seen once since the start, and on a screen of another shape, they all show.
+  the line is 0.75. Until the column was seen once since the start, and on a screen of another shape, they all show. A frame that cannot be read changes nothing until five in a row.
 - **The launch goes where the aim was dragged.** After a drag or a hold, the tap that launches leaves the pointer. With neither, it aims too.
 - **A finger of three picks nothing** until it lifts: three is the menu's tap, whose lifts now arrive before it is recognised.
 - **The pointer waits for a press to end** before it follows the next finger: moved under the button, a click is a drag.

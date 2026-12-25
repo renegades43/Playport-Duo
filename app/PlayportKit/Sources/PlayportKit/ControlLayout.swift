@@ -339,7 +339,9 @@ public struct ControlLayout: Codable, Equatable, Sendable {
                 guard let tool = c.tool else { fatalError("checked by problem") }
                 kind = .tool(tool)
             }
-            return TouchTarget(id: c.id, kind: kind, frame: frame, with: c.with)
+            var forSpot = false
+            if c.inScene == true, case .mouse = c.actions.first { forSpot = true }
+            return TouchTarget(id: c.id, kind: kind, frame: frame, with: c.with, forSpot: forSpot)
         }
     }
 

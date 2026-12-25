@@ -378,7 +378,7 @@ final class MappedPadTests: XCTestCase {
             default: XCTFail("\(o)")
             }
         }
-        XCTAssertEqual(life.handle(.resignActive), [.focus(false), .releaseKeys([0x20]), .releaseButtons([Pointer.leftUp])])
+        XCTAssertEqual(life.handle(.resignActive), [.focus(false), .releaseButtons([Pointer.leftUp]), .releaseKeys([0x20])])
         // Let go while away: the ups are not sent again.
         _ = mixer.physical(slot: 0, pad())
         for o in mixer.takeOutputs() {

@@ -475,8 +475,10 @@ final class TouchControlsView: UIView {
             return
         }
         let held = model.controls.held, out = model.controls.output
+        let spots = Set(model.controls.targets.filter(\.forSpot).map(\.id))
         for (id, v) in views {
             v.isHidden = model.controls.hidden.contains(id)
+            v.alpha = !model.controls.onSpot && spots.contains(id) ? 0.4 : 1   // touch a building first
             v.show(held: held.contains(id), pad: out.pad, keys: out.keys, stick: model.controls.stick(id))
         }
     }

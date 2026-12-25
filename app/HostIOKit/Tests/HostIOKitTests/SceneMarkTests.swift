@@ -47,25 +47,125 @@ final class SceneMarkTests: XCTestCase {
         var w = SceneWatch()
         XCTAssertNil(w.on)
         let readings: [(Bool?, Bool?)] = [(false, nil), (false, nil), (true, true), (false, true), (true, true), (false, true),
-                                          (false, false), (true, true), (nil, nil), (false, nil)]
+                                          (false, false), (nil, false), (true, true), (nil, true), (nil, true), (nil, true), (nil, true),
+                                          (nil, nil), (false, nil)]
         for (seen, on) in readings {
             w.observe(seen)
             XCTAssertEqual(w.on, on)
         }
     }
 
-    /// Move is Shift held around a click where the pointer is, and a control that is not shown takes no touch.
-    func testAButtonHoldsShiftAroundItsClick() {
-        let move = TouchTarget(id: "move", kind: .button(.mouse(.left), .hold), frame: TouchRect(x: 0, y: 0, width: 40, height: 40),
-                               with: .key(0x10, []))
-        var t = TouchControls(targets: [move]), mixer = InputMixer()
-        t.hidden = ["move"]
+    /// Dismantle clicks once, as the finger lifts, where a building was just touched. Move is Shift around that click.
+    func testASpotButtonClicksOnlyWhatWasTouched() {
+        func at(_ x: Double, _ y: Double) -> TouchPoint { TouchPoint(x: x, y: y) }
+        let view = TouchRect(x: 0, y: 0, width: 800, height: 400), stay = TouchRect(x: 700, y: 300, width: 80, height: 40)
+        var t = TouchControls(), mixer = InputMixer(), time = 0.0
+        let right = [MixerOutput.pointer(flags: Pointer.rightDown, data: 0), .pointer(flags: Pointer.rightUp, data: 0)]
+        /// What reaches the game's buttons and keys while `body` runs and the clock goes on for a second.
+        func sent(_ body: () -> Void = {}) -> [MixerOutput] {
+            var out: [MixerOutput] = []
+            func take() {
+                out += mixer.touch(t.takeOutput()).outputs.filter {
+                    switch $0 {
+                    case .key, .pointer(flags: Pointer.leftDown, _), .pointer(flags: Pointer.leftUp, _), .pointer(flags: Pointer.rightDown, _),
+                         .pointer(flags: Pointer.rightUp, _): true
+                    default: false
+                    }
+                }
+            }
+            body(); take()
+            for _ in 0..<20 { time += 0.05; t.tick(time: time); take() }
+            return out
+        }
+        func placed(_ x: Double, _ y: Double) -> [TouchPointerEvent] {
+            Pointer.clientFraction(x: x, y: y, width: view.width, height: view.height).map { [.place(x: $0.0, y: $0.1)] } ?? []
+        }
+        func start() {
+            t = TouchControls(targets: [
+                TouchTarget(id: "dismantle", kind: .button(.mouse(.right), .hold), frame: stay, forSpot: true),
+                TouchTarget(id: "move", kind: .button(.mouse(.left), .hold), frame: TouchRect(x: 700, y: 200, width: 80, height: 40),
+                            with: .key(0x10, []), forSpot: true),
+                TouchTarget(id: "pointer", kind: .pointer(view: view), frame: view)])
+            t.aimAhead = 0.91
+            t.harvestButton = TouchRect(x: 0, y: 0.6, width: 0.1, height: 0.2)
+            t.inBase = true
+            _ = mixer.touch(t.takeOutput())
+        }
+        func touch(_ p: TouchPoint = TouchPoint(x: 300, y: 200)) { t.began(1, at: p, time: time); t.ended(1, time: time + 0.1) }
+        func press(_ y: Double = 320) -> [MixerOutput] {
+            sent { t.began(9, at: at(740, y), time: time); t.ended(9, time: time + 0.1) }
+        }
+        start()
+        XCTAssertEqual(press(), [])                      // nothing touched yet
+        _ = sent { touch() }
+        XCTAssertTrue(t.onSpot)
+        XCTAssertEqual(sent { t.began(9, at: at(740, 320), time: time) }, [])   // not as it lands
+        XCTAssertEqual(sent { t.ended(9, time: time) }, right)
+        XCTAssertEqual(press(), [])                      // once
+        _ = sent { touch() }
+        XCTAssertEqual(press(220), [.key(0x10, down: true), .pointer(flags: Pointer.leftDown, data: 0),
+                                    .pointer(flags: Pointer.leftUp, data: 0), .key(0x10, down: false)])
+        // Slid off it, taken back, or one of the menu's three fingers.
+        _ = sent { touch() }
+        XCTAssertEqual(sent { t.began(9, at: at(740, 320), time: time); t.moved(9, at: at(740, 380), time: time); t.ended(9, time: time) }, [])
+        XCTAssertEqual(sent { t.began(9, at: at(740, 320), time: time); t.cancelled(9, time: time) }, [])
+        XCTAssertEqual(sent {
+            for (n, x) in [(9, 740.0), (2, 400), (3, 500)] { t.began(n, at: at(x, 320), time: time) }
+            for n in [9, 2, 3] { t.ended(n, time: time + 0.1) }
+        }, [])
+        // The picture zoomed or was flicked: another building may be under the pointer.
+        _ = sent { touch() }
+        _ = sent { t.began(1, at: at(300, 200), time: time); t.moved(1, at: at(300, 100), time: time + 0.05); t.ended(1, time: time + 0.1) }
+        XCTAssertEqual(press(), [])
+        _ = sent { touch() }
+        _ = sent {
+            t.began(1, at: at(300, 200), time: time); t.began(2, at: at(400, 200), time: time)
+            t.moved(2, at: at(500, 200), time: time + 0.1); t.ended(1, time: time + 0.2); t.ended(2, time: time + 0.2)
+        }
+        XCTAssertEqual(press(), [])
+        // The greyed harvest button, then a hold: in the base the next touch still moves the pointer.
+        start()
+        _ = sent { touch(at(40, 280)) }
+        _ = sent { t.began(1, at: at(300, 200), time: time) }
+        _ = sent { t.ended(1, time: time) }
+        t.began(1, at: at(500, 100), time: time)
+        XCTAssertEqual(t.takeOutput().events, placed(500, 100))
+        t.ended(1, time: time)
+        _ = sent()
+        // Low in the picture the pointer stays under the finger in the base, and a new base wants a new touch.
+        t.began(1, at: at(300, 396), time: time)
+        XCTAssertEqual(t.takeOutput().events, placed(300, 396))
+        t.ended(1, time: time)
+        _ = sent()
+        t.inBase = false; t.inBase = true
+        XCTAssertEqual(press(), [])
+    }
+
+    /// The base coming back under a hold that sped a harvest up lets the right button go.
+    func testTheBaseEndsAHold() {
+        let view = TouchRect(x: 0, y: 0, width: 800, height: 400)
+        var t = TouchControls(targets: [TouchTarget(id: "pointer", kind: .pointer(view: view), frame: view)])
+        t.aimAhead = 0.91
+        t.harvestButton = TouchRect(x: 0, y: 0.6, width: 0.1, height: 0.2)
+        for (time, x, y) in [(0.0, 40.0, 280.0), (1, 400, 200)] {
+            t.began(1, at: TouchPoint(x: x, y: y), time: time)
+            t.ended(1, time: time + 0.1)
+            t.tick(time: time + 0.2)
+            t.tick(time: time + 0.4)
+        }
+        t.began(1, at: TouchPoint(x: 400, y: 200), time: 2)
+        t.tick(time: 3)
+        XCTAssertEqual(t.takeOutput().mouse, [.right])
+        t.inBase = true
+        t.tick(time: 4)
+        XCTAssertEqual(t.takeOutput().mouse, [])
+    }
+
+    func testAHiddenControlTakesNoTouch() {
+        var t = TouchControls(targets: [TouchTarget(id: "r", kind: .button(.key(0x52, []), .hold), frame: TouchRect(x: 0, y: 0, width: 40, height: 40))])
+        t.hidden = ["r"]
         XCTAssertFalse(t.began(1, at: TouchPoint(x: 20, y: 20), time: 0))
         t.hidden = []
         XCTAssertTrue(t.began(1, at: TouchPoint(x: 20, y: 20), time: 0))
-        XCTAssertEqual(mixer.touch(t.takeOutput()).outputs, [.key(0x10, down: true), .pointer(flags: Pointer.leftDown, data: 0)])
-        t.hidden = ["move"]   // it goes under the finger: the lift still lets go
-        t.ended(1, time: 0.1)
-        XCTAssertEqual(mixer.touch(t.takeOutput()).outputs, [.pointer(flags: Pointer.leftUp, data: 0), .key(0x10, down: false)])
     }
 }

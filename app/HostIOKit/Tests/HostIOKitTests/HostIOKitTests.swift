@@ -150,7 +150,7 @@ final class LifecycleTests: XCTestCase {
         XCTAssertTrue(l.keyDown(0x57))
         XCTAssertFalse(l.keyDown(0x57))            // key repeat is not forwarded
         XCTAssertTrue(l.buttonDown(upFlag: Pointer.leftUp))
-        XCTAssertEqual(l.handle(.resignActive), [.focus(false), .releaseKeys([0x57]), .releaseButtons([Pointer.leftUp])])
+        XCTAssertEqual(l.handle(.resignActive), [.focus(false), .releaseButtons([Pointer.leftUp]), .releaseKeys([0x57])])
         XCTAssertEqual(l.handle(.resignActive), [])
         XCTAssertEqual(l.handle(.enterBackground), [.gpu(false), .suspendAudio(deactivate: true)])
         XCTAssertFalse(l.keyUp(0x57))              // UIKit's late pressesEnded is not sent twice

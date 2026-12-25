@@ -49,8 +49,9 @@ public struct SceneMark: Codable, Equatable, Sendable {
         for r in 0..<rows {
             for c in 0..<columns {
                 var sum = 0, n = 0
-                for y in (r * h / rows)..<((r + 1) * h / rows) {
-                    for x in (c * w / columns)..<((c + 1) * w / columns) {
+                // About 16 by 16 of a cell's pixels are plenty.
+                for y in stride(from: r * h / rows, to: (r + 1) * h / rows, by: max(1, h / rows / 16)) {
+                    for x in stride(from: c * w / columns, to: (c + 1) * w / columns, by: max(1, w / columns / 16)) {
                         let i = y * rowBytes + x * 4
                         sum += Int(bytes[i]) + 2 * Int(bytes[i + 1]) + Int(bytes[i + 2])
                         n += 4
@@ -72,15 +73,21 @@ public struct SceneMark: Codable, Equatable, Sendable {
 
 /// Whether the scene is on, from one reading after another. nil, with every control shown, until it was seen
 /// once: a picture the mark does not know must not take a button away. Then on at once, and off at the second
-/// miss, so a torn or half drawn frame hides nothing.
+/// miss, so a torn or half drawn frame hides nothing. A few frames that cannot be read change nothing.
 public struct SceneWatch: Equatable, Sendable {
     public private(set) var on: Bool?
-    private var misses = 0
+    private var misses = 0, unread = 0
     public init() {}
 
     /// nil: the frame could not be judged.
     public mutating func observe(_ seen: Bool?) {
-        misses = seen == false ? misses + 1 : 0
-        if seen != false || (on != nil && misses > 1) { on = seen }
+        guard let seen else {
+            unread += 1
+            if unread > 4 { on = nil }   // another shape of screen, not one bad frame
+            return
+        }
+        unread = 0
+        misses = seen ? 0 : misses + 1
+        if seen || (on != nil && misses > 1) { on = seen }
     }
 }

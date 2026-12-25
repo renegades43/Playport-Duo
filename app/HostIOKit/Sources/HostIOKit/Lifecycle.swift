@@ -108,8 +108,9 @@ public struct Lifecycle {
             guard active else { return [] }
             active = false
             out.append(.focus(false))
-            if !keys.isEmpty { out.append(.releaseKeys(keys)); keys = [] }
+            // Buttons first, as InputMixer: a Shift + click ends with Shift down.
             if !buttons.isEmpty { out.append(.releaseButtons(buttons)); buttons = [] }
+            if !keys.isEmpty { out.append(.releaseKeys(keys)); keys = [] }
         case .becomeActive:
             guard !active else { return [] }
             active = true

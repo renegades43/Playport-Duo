@@ -213,6 +213,7 @@ final class CompatDefaultsTests: XCTestCase {
         XCTAssertEqual(layout.controls.filter { $0.with != nil }.map(\.id), ["rearrange"])
         XCTAssertEqual(layout.control("rearrange")?.with, .key(0x10, []))
         XCTAssertEqual(layout.sceneControls, ["rotate", "rearrange", "dismantle"])
+        XCTAssertEqual(layout.targets(width: 951, height: 669, insets: ControlInsets()).filter(\.forSpot).map(\.id), ["rearrange", "dismantle"])
         XCTAssertEqual(Set(layout.controls.map(\.behaviour)), [.hold])
         // The parts it shares with the preset stay the preset's, but here a finger aims and only a tap presses.
         XCTAssertEqual(layout.control("move"), ControlLayout.moveAim().control("move"))

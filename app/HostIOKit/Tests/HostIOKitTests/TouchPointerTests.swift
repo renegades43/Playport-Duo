@@ -774,7 +774,7 @@ extension TouchPointerTests {
         t.inBase = true
         XCTAssertEqual(held(2), [])
         t.inBase = false
-        XCTAssertEqual(held(4), [.right])
+        XCTAssertEqual(held(4), [])              // the base ended it
         start()
         pick(field, 2)
         XCTAssertEqual(held(3), [])
