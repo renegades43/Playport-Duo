@@ -19,8 +19,8 @@ jobs:
       contents: write
       actions: read
     env:
-      TAG: duo-test-0.5.15.7-b13
-      REVISION: 802a80853d34785dd43d7bdb21dd765c07c49fc3
+      TAG: duo-test-0.5.15.9-b15
+      REVISION: b0e9bd97cde8dd1e2e1e6a72e0b0ee3087fa50ae
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -31,13 +31,13 @@ jobs:
         run: |
           set -euo pipefail
           root="repos/$GITHUB_REPOSITORY"
-          gh api "$root/actions/runs/51528725508" | jq -e --arg revision "$REVISION" '
-            .head_sha==$revision and .head_branch=="touch-move-aim" and .conclusion=="success"'
-          gh api "$root/actions/artifacts/17768039774" | jq -e --arg revision "$REVISION" '
-            .workflow_run.head_sha==$revision and .workflow_run.id==51528725508 and .expired==false'
-          gh api "$root/actions/artifacts/17768039774/zip" > build.zip
+          gh api "$root/actions/runs/51676256372" | jq -e --arg revision "$REVISION" '
+            .head_sha==$revision and .head_branch=="claude/project-thread-5b6mui" and .conclusion=="success"'
+          gh api "$root/actions/artifacts/17811685816" | jq -e --arg revision "$REVISION" '
+            .workflow_run.head_sha==$revision and .workflow_run.id==51676256372 and .expired==false'
+          gh api "$root/actions/artifacts/17811685816/zip" > build.zip
           unset GH_TOKEN
-          echo '41fc893e70c51b90adf2c73d62a078fd84df79d3e146b9208231746ed2084c1e  build.zip' | sha256sum -c -
+          echo 'b66fe2f7b7514fc6d07acc0648cee0da40f37c87bd4fb325795a1033d74bf746  build.zip' | sha256sum -c -
           unzip -q build.zip 'Playport-Duo-*' Playport-Duo.entitlements REVISION.txt -d built
           python3 .github/duo/test_feed.py
           python3 .github/duo/cellular_source.py
@@ -57,7 +57,7 @@ jobs:
           id=$(jq -r --arg tag "$TAG" '.[][] | select(.tag_name==$tag) | .id' prior.json)
           if [[ -z "$id" ]]; then
             id=$(gh api -X POST "$api" -f tag_name="$TAG" -f target_commitish="$REVISION" \
-              -F draft=true -F prerelease=true -f name="Playport Duo Test · Touch controls 0.5.15.7 build 13" \
+              -F draft=true -F prerelease=true -f name="Playport Duo Test · Touch controls 0.5.15.9 build 15" \
               -f body="$(cat notes.md)" --jq .id)
           fi
           [[ "$id" =~ ^[0-9]+$ ]]
