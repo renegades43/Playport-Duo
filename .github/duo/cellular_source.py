@@ -7,17 +7,18 @@ import tarfile
 
 from assemble import BUNDLE, URL, digest, listing, require
 
-TAG = "duo-test-0.5.15.10-b16"
-REVISION = "293b0f8d385c0f55d49e9999d0e8db5c9a47e3e9"
-IPA = "Playport-Duo-0.5.15.10-Touch-b16.ipa"
+TAG = "duo-test-0.5.15.11-b17"
+REVISION = "934022809b2b27417630e160f2784c98ca3866d0"
+IPA = "Playport-Duo-0.5.15.11-Touch-b17.ipa"
 SOURCE = "Playport-Duo-source.tar.gz"
-HASH = "24622c55264d78d7f202ae8c6a6164b7004f0429b562296c5e320d8ce41b02e8"
-SOURCE_HASH = "999c3dfc9da28e862440a606c6f06dc09e9929a53cb07d4cfdb428322aa12e40"
+HASH = "6b6ee6bafe123d969b50d8bb73a82523564e6f71db4477453079e96574a01a14"
+SOURCE_HASH = "4be26150466141837a28c7b71c9e7bae130af076f52d94710ad52e08cc732560"
 FEED = "https://raw.githubusercontent.com/renegades43/Playport-Duo/feather-test/source.json"
-NOTES = ("Touch controls test · 0.5.15.10 build 16. New in BALL x PIT: in your base, touch a building, then tap Move to "
-         "rearrange it or Dismantle to take it apart. Both stay dim until you touch a building. R, Move and Dismantle should show "
-         "only in your base, though they can show elsewhere until your base is first seen. Try Dismantle on a cheap building "
-         "first. Not tested on a phone yet. "
+NOTES = ("Touch controls test · 0.5.15.11 build 17. New in BALL x PIT: in a fight, a finger on the lower half of the screen aims "
+         "up the field, so you can aim from behind your character. Slide it left or right to aim flat, or touch beside the "
+         "field. The game itself stops a little above level. The Move button is gone: use the game’s four-arrow icon in your "
+         "base. Not tested on a phone yet. "
+         "From build 16: in your base, touch a building, then tap Dismantle to take it apart. R and Dismantle show only there. "
          "From build 15: aiming a harvest no longer zooms the screen, and holding a finger after you launch speeds the harvest "
          "up. Flick a list to scroll it, and use two fingers to zoom. "
          "From build 13: shaders take less work to prepare, which should shorten the first-time stutter; the first launch of "
@@ -34,14 +35,14 @@ NOTES = ("Touch controls test · 0.5.15.10 build 16. New in BALL x PIT: in your 
 
 def feed(ipa):
     require(digest(ipa) == HASH, "Wrong cellular IPA")
-    source = listing(ipa, "0.5.15.10", REVISION)
+    source = listing(ipa, "0.5.15.11", REVISION)
     app = source["apps"][0]
     item = app["versions"][0]
-    require(item["buildVersion"] == "16" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
+    require(item["buildVersion"] == "17" and app["bundleIdentifier"] == BUNDLE, "Wrong build")
     source.update(name="Playport Duo Test", identifier=BUNDLE + ".source.test",
                   website=f"{URL}/releases/tag/{TAG}")
     download = f"{URL}/releases/download/{TAG}/{IPA}"
-    item.update(downloadURL=download, date="2026-12-25T20:41:41Z", localizedDescription=NOTES)
+    item.update(downloadURL=download, date="2026-12-28T05:04:01Z", localizedDescription=NOTES)
     app.update(name="Playport Duo Test", versionDate=item["date"], downloadURL=download,
                buildVersion=item["buildVersion"], versionDescription=NOTES,
                localizedDescription="Test build for iPhone and Duo. Back up important saves. Sign with the same team and app ID and keep PlayportJIT. " + NOTES)
