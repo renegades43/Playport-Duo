@@ -35,6 +35,33 @@ final class SceneMarkTests: XCTestCase {
         XCTAssertFalse(few.withUnsafeBytes { Self.mark.matches($0, width: 60, height: 240, rowBytes: 240) })
     }
 
+    /// The crosshair: found where it is drawn, a little off too, at two sizes; not a disc, a bare floor or a cut square.
+    func testTheCrosshairIsARing() throws {
+        func seen(_ h: Int, off: Double = 0, light: UInt8 = 120, _ drawn: (Double) -> Bool) throws -> Bool {
+            let w = h * 1023 / 720
+            let part = try XCTUnwrap(CrosshairMark.part(x: 0.5, y: 0.93, width: w, height: h))
+            let row = part.side * 4 + 12, scale = Double(h) / 720
+            var bytes = [UInt8](repeating: 40, count: row * part.side)
+            for y in 0..<part.side {
+                for x in 0..<part.side {
+                    let dx = Double(x - part.side / 2) / scale - off, dy = Double(y - part.side / 2) / scale
+                    if drawn((dx * dx + dy * dy).squareRoot()) { for c in 0..<3 { bytes[y * row + x * 4 + c] = light } }
+                }
+            }
+            return bytes.withUnsafeBytes { CrosshairMark.matches($0, side: part.side, height: h, rowBytes: row) }
+        }
+        for h in [720, 1440] {
+            XCTAssertTrue(try seen(h) { abs($0 - 22) < 2 })
+            XCTAssertTrue(try seen(h, off: 4) { abs($0 - 22) < 2 })
+            XCTAssertFalse(try seen(h, light: 50) { abs($0 - 22) < 2 })
+            XCTAssertFalse(try seen(h) { $0 < 24 })
+            XCTAssertFalse(try seen(h) { abs($0 - 14) < 2 })
+            XCTAssertFalse(try seen(h) { _ in false })
+        }
+        XCTAssertNil(CrosshairMark.part(x: 0.01, y: 0.5, width: 1023, height: 720))
+        XCTAssertNil(CrosshairMark.part(x: 0.5, y: 0.99, width: 1023, height: 720))
+    }
+
     func testOnlyAPictureOfItsShapeIsJudged() {
         XCTAssertTrue(Self.mark.judges(width: 2880, height: 2028))
         XCTAssertFalse(Self.mark.judges(width: 2622, height: 1206))
@@ -55,7 +82,7 @@ final class SceneMarkTests: XCTestCase {
         }
     }
 
-    /// Dismantle clicks once, as the finger lifts, where a building was just touched. Move is Shift around that click.
+    /// Dismantle clicks once, as the finger lifts, where a building was just touched.
     func testASpotButtonClicksOnlyWhatWasTouched() {
         func at(_ x: Double, _ y: Double) -> TouchPoint { TouchPoint(x: x, y: y) }
         let view = TouchRect(x: 0, y: 0, width: 800, height: 400), stay = TouchRect(x: 700, y: 300, width: 80, height: 40)
@@ -83,8 +110,6 @@ final class SceneMarkTests: XCTestCase {
         func start() {
             t = TouchControls(targets: [
                 TouchTarget(id: "dismantle", kind: .button(.mouse(.right), .hold), frame: stay, forSpot: true),
-                TouchTarget(id: "move", kind: .button(.mouse(.left), .hold), frame: TouchRect(x: 700, y: 200, width: 80, height: 40),
-                            with: .key(0x10, []), forSpot: true),
                 TouchTarget(id: "pointer", kind: .pointer(view: view), frame: view)])
             t.aimAhead = 0.91
             t.harvestButton = TouchRect(x: 0, y: 0.6, width: 0.1, height: 0.2)
@@ -92,8 +117,8 @@ final class SceneMarkTests: XCTestCase {
             _ = mixer.touch(t.takeOutput())
         }
         func touch(_ p: TouchPoint = TouchPoint(x: 300, y: 200)) { t.began(1, at: p, time: time); t.ended(1, time: time + 0.1) }
-        func press(_ y: Double = 320) -> [MixerOutput] {
-            sent { t.began(9, at: at(740, y), time: time); t.ended(9, time: time + 0.1) }
+        func press() -> [MixerOutput] {
+            sent { t.began(9, at: at(740, 320), time: time); t.ended(9, time: time + 0.1) }
         }
         start()
         XCTAssertEqual(press(), [])                      // nothing touched yet
@@ -102,9 +127,6 @@ final class SceneMarkTests: XCTestCase {
         XCTAssertEqual(sent { t.began(9, at: at(740, 320), time: time) }, [])   // not as it lands
         XCTAssertEqual(sent { t.ended(9, time: time) }, right)
         XCTAssertEqual(press(), [])                      // once
-        _ = sent { touch() }
-        XCTAssertEqual(press(220), [.key(0x10, down: true), .pointer(flags: Pointer.leftDown, data: 0),
-                                    .pointer(flags: Pointer.leftUp, data: 0), .key(0x10, down: false)])
         // Slid off it, taken back, or one of the menu's three fingers.
         _ = sent { touch() }
         XCTAssertEqual(sent { t.began(9, at: at(740, 320), time: time); t.moved(9, at: at(740, 380), time: time); t.ended(9, time: time) }, [])

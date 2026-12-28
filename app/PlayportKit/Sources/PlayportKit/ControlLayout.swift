@@ -174,8 +174,6 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
     public var scene: SceneMark?
     /// Shown only in the layout's scene.
     public var inScene: Bool?
-    /// What a button holds along with its action, pressed first (Shift of a Shift + click).
-    public var with: InputAction?
 
     public init(id: String, kind: ControlKind = .button, actions: [InputAction], label: String,
                 behaviour: TouchBehaviour = .hold, anchor: ControlAnchor, x: Double, y: Double,
@@ -185,7 +183,7 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
         self.floatingZone = floatingZone; self.tool = tool
     }
 
-    enum CodingKeys: String, CodingKey { case id, kind, actions, label, behaviour, anchor, x, y, width, height, floatingZone, tool, aimAhead, harvestButton, harvestDone, scene, inScene, with }
+    enum CodingKeys: String, CodingKey { case id, kind, actions, label, behaviour, anchor, x, y, width, height, floatingZone, tool, aimAhead, harvestButton, harvestDone, scene, inScene }
 
     /// `label` and `behaviour` may be left out (the id, hold).
     public init(from decoder: Decoder) throws {
@@ -207,7 +205,6 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
         harvestDone = try c.decodeIfPresent(TouchRect.self, forKey: .harvestDone)
         scene = try c.decodeIfPresent(SceneMark.self, forKey: .scene)
         inScene = try c.decodeIfPresent(Bool.self, forKey: .inScene)
-        with = try c.decodeIfPresent(InputAction.self, forKey: .with)
     }
 
     /// Where it is in a view of width × height with these safe-area insets: cut
@@ -260,9 +257,6 @@ public struct Control: Codable, Equatable, Sendable, Identifiable {
             guard kind == .pointer, scene.usable else { return "\(id): only a pointer surface has a scene, and its cells must be usable" }
         }
         if inScene != nil, kind != .button { return "\(id): only a button is for one scene" }
-        if with != nil {
-            guard kind == .button, behaviour == .hold else { return "\(id): only a held button holds something along" }
-        }
         if let z = floatingZone {
             guard kind == .stick else { return "\(id): only a stick floats" }
             guard z.width > 0, z.height > 0, z.width.isFinite, z.height.isFinite, z.x.isFinite, z.y.isFinite else {
@@ -341,7 +335,7 @@ public struct ControlLayout: Codable, Equatable, Sendable {
             }
             var forSpot = false
             if c.inScene == true, case .mouse = c.actions.first { forSpot = true }
-            return TouchTarget(id: c.id, kind: kind, frame: frame, with: c.with, forSpot: forSpot)
+            return TouchTarget(id: c.id, kind: kind, frame: frame, forSpot: forSpot)
         }
     }
 

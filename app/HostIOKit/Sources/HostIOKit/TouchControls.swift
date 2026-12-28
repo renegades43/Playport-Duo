@@ -73,14 +73,12 @@ public struct TouchTarget: Equatable, Sendable {
     public var id: String
     public var kind: Kind
     public var frame: TouchRect
-    /// What a held button holds too, pressed first (Shift of a Shift + click).
-    public var with: InputAction?
     /// A mouse button for what a finger last touched (Dismantle): it clicks once as the finger lifts, still on it and
     /// not one of three, and only while the pointer is still on what was touched (`TouchControls.onSpot`).
     public var forSpot: Bool
 
-    public init(id: String, kind: Kind, frame: TouchRect, with: InputAction? = nil, forSpot: Bool = false) {
-        self.id = id; self.kind = kind; self.frame = frame; self.with = with; self.forSpot = forSpot
+    public init(id: String, kind: Kind, frame: TouchRect, forSpot: Bool = false) {
+        self.id = id; self.kind = kind; self.frame = frame; self.forSpot = forSpot
     }
 
     /// Where a touch starting at p takes this control.
@@ -227,7 +225,9 @@ public enum TouchRoute: Equatable, Sendable {
 ///   so a hold shows what is under it and picks nothing. A tap (`pickTime`, `tapSlop`;
 ///   one in a key stick's zone too) presses the button where it was as it lifts, for
 ///   `pressTime`. In the picture's bottom strip, under a character that only aims up,
-///   the pointer goes up the picture above the finger instead. A flick up or down (up within
+///   the pointer goes up the picture above the finger instead. In a fight (`inPlay`, or a key stick steers) the
+///   whole lower half does: the aim is up from the middle of the field, and flat at its sides or after a slide
+///   sideways (`placeFromBelow`). A flick up or down (up within
 ///   `pickTime`, still moving) turns the wheel a notch a tick, so it scrolls a menu's list; a
 ///   slower drag is an aim and turns nothing. Two fingers turn it as they go, dragged or pinched,
 ///   and leave the pointer. Neither while a key stick steers, which is play.
@@ -285,6 +285,21 @@ public struct TouchControls: Sendable {
     public var aimAhead: Double?
     /// The part of the picture's height over which the pointer goes from the finger up to the middle.
     public var aheadRamp = 0.04
+    /// The picture shows a fight (the game's own crosshair is where the pointer is, CrosshairMark). With `aimAhead`, a
+    /// finger in the lower half then aims from below; elsewhere it must stay on what it shows.
+    public var inPlay = false {
+        didSet {
+            guard inPlay != oldValue else { return }
+            if inPlay { harvest = .off }   // a harvest has no crosshair
+            guard !inPlay, !steering, slideFrom != nil else { return }
+            slideFrom = nil
+            placeDue = true   // the finger may be on a card that just came
+        }
+    }
+    /// A slide this many points sideways turns an aim from below from up to flat.
+    public var slideReach = 110.0
+    /// Where the pointer was last placed, in parts of the picture, and when.
+    public private(set) var placed: (x: Double, y: Double, time: Double)?
     /// With `aimAhead`, a tap that picks is up within this many seconds; longer, it was a look or an aim.
     public var pickTime = 0.35
     /// The menu button that starts a harvest, in parts of the picture (0...1); nil: a hold never presses.
@@ -372,9 +387,13 @@ public struct TouchControls: Sendable {
     /// When a pick's press (`aimAhead`) ends: infinity until the first tick, as a lift may be told late.
     private var pressEnd: Double?
     /// What a press until `pressEnd` holds.
-    private var pressing: [InputAction] = [.mouse(.left)]
+    private var pressing = InputAction.mouse(.left)
     /// The pointing finger's place waits for the press to end: moved under it, a click is a drag.
     private var placeDue = false
+    /// Where the slide of the finger that aims from below counts from, in the picture's points; nil: it aims where it is.
+    private var slideFrom: Double?
+    /// A tap in a fight took the pointer from this aim: it goes back once the press is over.
+    private var aimBack: (x: Double, y: Double)?
     /// Where a harvest is, as the taps tell it.
     private enum Harvest: Sendable { case off, aiming, aimed, running }
     private var harvest = Harvest.off
@@ -442,6 +461,8 @@ public struct TouchControls: Sendable {
             // Relative trackpad gestures and drags already in progress still work.
             guard trackpad || view.contains(p) else { return false }
             f.points = true
+            slideFrom = nil
+            aimBack = nil
             if !trackpad {
                 f.button = switch tool {
                 case nil: aimAhead == nil ? .left : nil
@@ -549,7 +570,7 @@ public struct TouchControls: Sendable {
     private mutating func pick(_ p: TouchPoint, in view: TouchRect) {
         guard pressEnd == nil else { return }   // two taps lifting within one press are one
         pressEnd = .infinity
-        pressing = [.mouse(.left)]
+        pressing = .mouse(.left)
         guard let b = harvestButton else { return place(p, in: view) }
         let at = TouchPoint(x: (p.x - view.x) / view.width, y: (p.y - view.y) / view.height)
         // The launch goes where the aim was dragged, not where this finger is.
@@ -584,12 +605,46 @@ public struct TouchControls: Sendable {
         let x = min(max(p.x - view.x, 0), view.width - 0.001)
         var y = min(max(p.y - view.y, 0), view.height - 0.001)
         onSpot = true
+        if ahead, placeFromBelow(x, y, in: view) { return }
         if ahead, !inBase, let from = aimAhead, y > view.height * from {
             onSpot = false
             y += (view.height / 2 - y) * min(max((y / view.height - from) / aheadRamp, 0), 1)
         }
-        guard let f = Pointer.clientFraction(x: x, y: y, width: view.width, height: view.height) else { return }
+        send(x / view.width, y / view.height)
+    }
+
+    /// The pointer to this place in the picture (0...1).
+    private mutating func send(_ x: Double, _ y: Double) {
+        guard let f = Pointer.clientFraction(x: x, y: y, width: 1, height: 1) else { return }
+        placed = (x, y, now)
         events.append(.place(x: f.0, y: f.1))
+    }
+
+    /// In a fight a finger in the lower half is often under the character, and the game shoots only up its field: a
+    /// pointer there gives a flat shot to whichever side it is on. Playport does not know where the character is, so
+    /// the pointer goes above the finger, and out to the side's edge and down as the aim turns flat: at once from a
+    /// finger beside the field, part of the way near the field's sides, and by a slide from anywhere.
+    private mutating func placeFromBelow(_ x: Double, _ y: Double, in view: TouchRect) -> Bool {
+        let line = 0.5, ramp = 0.08       // it starts here, and is whole this much further down
+        guard aimAhead != nil, !inBase, harvest == .off, y > view.height * line, inPlay || steering || slideFrom != nil else {
+            slideFrom = nil
+            return false
+        }
+        if slideFrom == nil {
+            // The field is the picture's middle half; its middle fifth is up.
+            let off = x / view.width - 0.5
+            slideFrom = x - min(max((abs(off) - 0.1) / 0.15, 0), 1) * slideReach * (off < 0 ? -1 : 1)
+        }
+        // The start trails the finger, so turning back answers at once.
+        let from = min(max(slideFrom ?? x, x - slideReach), x + slideReach)
+        slideFrom = from
+        let flat = abs(x - from) / slideReach, fx = x / view.width, fy = y / view.height
+        let ax = min(max(fx, 0.05), 0.95) * (1 - flat) + (x < from ? 0.05 : 0.95) * flat
+        let ay = 0.25 + 0.68 * flat * flat
+        let part = min((fy - line) / ramp, 1)
+        onSpot = false
+        send(fx + (ax - fx) * part, fy + (ay - fy) * part)
+        return true
     }
 
     /// A tap's click where the pointer is: the right button with right click on (then off), none while hovering or scrolling.
@@ -615,7 +670,7 @@ public struct TouchControls: Sendable {
         }
         if target.forSpot, case .button(let a, _) = target.kind, onSpot, pressEnd == nil, !f.crowd, target.frame.contains(f.at) {
             pressEnd = .infinity
-            pressing = [a] + (target.with.map { [$0] } ?? [])
+            pressing = a
             onSpot = false   // once for each touch
         }
         let tapped = t - f.began <= (aimAhead == nil ? tapTime : pickTime) && f.travel < tapSlop
@@ -627,8 +682,11 @@ public struct TouchControls: Sendable {
             if let from = aimAhead, f.button == nil, tool == nil, !f.paired, !f.crowd, t - f.began <= pickTime {
                 let dx = f.at.x - f.origin.x, dy = f.at.y - f.origin.y
                 if f.travel < tapSlop {
-                    if !steering || f.at.y - view.y <= view.height * from { pick(f.at, in: view) }
-                } else if case .off = harvest, !steering, t - f.movedAt <= flickRest, abs(dy) >= flickTravel, abs(dy) >= 2 * abs(dx) {
+                    if !steering || f.at.y - view.y <= view.height * from {
+                        if slideFrom != nil, let p = placed { aimBack = (p.x, p.y); placeDue = true }
+                        pick(f.at, in: view)
+                    }
+                } else if case .off = harvest, !steering, slideFrom == nil, t - f.movedAt <= flickRest, abs(dy) >= flickTravel, abs(dy) >= 2 * abs(dx) {
                     fling = Int(dy * flickGain / scrollStep)
                     onSpot = false
                 }
@@ -675,7 +733,13 @@ public struct TouchControls: Sendable {
         if placeDue, pressEnd == nil {
             placeDue = false
             if let f = fingers.values.first(where: { $0.points && !$0.paired }), case .pointer(let view) = targets[f.target].kind,
-               tool != .scroll, harvest != .aimed || inBase || f.travel >= tapSlop { place(f.at, in: view, ahead: f.button == nil) }
+               tool != .scroll, harvest != .aimed || inBase || f.travel >= tapSlop {
+                place(f.at, in: view, ahead: f.button == nil)
+            } else if let a = aimBack {
+                onSpot = false
+                send(a.x, a.y)
+            }
+            aimBack = nil
         }
         if let end = pressEnd { pressEnd = end == .infinity ? now + pressTime : now < end ? end : nil }
         if fling != 0 {
@@ -704,6 +768,8 @@ public struct TouchControls: Sendable {
         events = []
         pressEnd = nil
         placeDue = false
+        slideFrom = nil
+        aimBack = nil
         onSpot = false
         motion.reset()
         tool = nil
@@ -764,7 +830,7 @@ public struct TouchControls: Sendable {
         for t in targets where sticky[t.id] != nil {
             if case .modifier(let vk) = t.kind { out.apply(.key(vk, [])) }
         }
-        if pressEnd != nil { for a in pressing { out.apply(a) } }
+        if pressEnd != nil { out.apply(pressing) }
         var sticks: [PadControl: (x: Double, y: Double)] = [:]
         for touch in order {
             guard let f = fingers[touch] else { continue }
@@ -773,7 +839,6 @@ public struct TouchControls: Sendable {
                 break
             case .button(let a, .hold):
                 out.apply(a)
-                if let with = targets[f.target].with { out.apply(with) }
             case .button(let a, .repeat):
                 let phase = (now - f.began).truncatingRemainder(dividingBy: repeatInterval)
                 if phase < repeatInterval / 2 { out.apply(a) }

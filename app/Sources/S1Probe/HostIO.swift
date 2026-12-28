@@ -1024,41 +1024,57 @@ private struct BorderSample: @unchecked Sendable {
     }
 }
 
-/// Whether the frame on screen shows a layout's scene (HostIOKit SceneMark). As BorderSample: its corner
+/// Whether the frame on screen shows a layout's scene (HostIOKit SceneMark). As BorderSample: a part
 /// copied on the GPU, looked at off the UI thread.
 struct SceneReader: @unchecked Sendable {
     private let buffer: any MTLBuffer
-    private let width: Int, height: Int, rowPitch: Int
     @MainActor private static var queue: (any MTLCommandQueue)?
 
     /// nil when there is no frame to read or it has another shape than the mark's.
     @MainActor
     static func read(_ mark: SceneMark) async -> Bool? {
-        guard let texture = PacedMetalLayer.lastPresented else { return nil }
+        guard let texture = PacedMetalLayer.lastPresented, mark.judges(width: texture.width, height: texture.height) else { return nil }
+        let part = mark.pixels(height: texture.height), w = min(part.width, texture.width), h = part.height
+        return await read(texture, x: 0, y: 0, width: w, height: h) { mark.matches($0, width: w, height: h, rowBytes: $1) }
+    }
+
+    /// Whether the game draws its crosshair at (x, y), 0...1; nil when there is no frame to read or that is at its edge.
+    @MainActor
+    static func crosshair(x: Double, y: Double) async -> Bool? {
+        guard let texture = PacedMetalLayer.lastPresented,
+              let part = CrosshairMark.part(x: x, y: y, width: texture.width, height: texture.height) else { return nil }
+        let height = texture.height
+        return await read(texture, x: part.x, y: part.y, width: part.side, height: part.side) {
+            CrosshairMark.matches($0, side: part.side, height: height, rowBytes: $1)
+        }
+    }
+
+    /// `judge` gets the part's bytes and its row length.
+    @MainActor
+    private static func read(_ texture: any MTLTexture, x: Int, y: Int, width w: Int, height h: Int,
+                             judge: @escaping @Sendable (UnsafeRawBufferPointer, Int) -> Bool) async -> Bool? {
         switch texture.pixelFormat {
         case .bgra8Unorm, .bgra8Unorm_srgb, .rgba8Unorm, .rgba8Unorm_srgb: break
         default: return nil
         }
         guard (64...4096).contains(texture.width), (64...4096).contains(texture.height), texture.sampleCount == 1,
-              mark.judges(width: texture.width, height: texture.height),
               !texture.isFramebufferOnly, texture.storageMode != .memoryless,
               texture.textureType == .type2D || texture.textureType == .type2DArray else { return nil }
         if queue?.device !== texture.device { queue = texture.device.makeCommandQueue() }
-        let part = mark.pixels(height: texture.height), w = min(part.width, texture.width), h = part.height
         let pitch = ((w * 4 + 255) / 256) * 256
         guard let buffer = texture.device.makeBuffer(length: pitch * h, options: .storageModeShared),
               let commands = queue?.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder() else { return nil }
-        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: x, y: y, z: 0),
                   sourceSize: MTLSize(width: w, height: h, depth: 1), to: buffer,
                   destinationOffset: 0, destinationBytesPerRow: pitch, destinationBytesPerImage: 0)
         blit.endEncoding()
-        let copy = SceneReader(buffer: buffer, width: w, height: h, rowPitch: pitch)
+        let copy = SceneReader(buffer: buffer)
         return await withCheckedContinuation { continuation in
             commands.addCompletedHandler { result in
                 guard result.status == .completed else { continuation.resume(returning: nil); return }
                 DispatchQueue.global(qos: .utility).async {
                     let bytes = UnsafeRawBufferPointer(start: copy.buffer.contents(), count: copy.buffer.length)
-                    continuation.resume(returning: mark.matches(bytes, width: copy.width, height: copy.height, rowBytes: copy.rowPitch))
+                    continuation.resume(returning: judge(bytes, pitch))
                 }
             }
             commands.commit()

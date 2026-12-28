@@ -20,10 +20,9 @@
         {"id": "slower", "actions": ["key:0xBD"], "label": "−", "anchor": "trailing", "x": -90, "y": -40, "width": 44, "height": 44},
         {"id": "auto", "actions": ["key:0x46"], "label": "Auto", "anchor": "bottomTrailing", "x": -44, "y": -84, "width": 64, "height": 64},
         {"id": "rotate", "actions": ["key:0x52"], "label": "R", "anchor": "bottomTrailing", "x": -34, "y": -160, "width": 44, "height": 44, "inScene": true},
-        {"id": "rearrange", "actions": ["mouse:left"], "with": "key:0x10", "label": "Move", "anchor": "bottomTrailing", "x": -98, "y": -160, "width": 60, "height": 44, "inScene": true},
         {"id": "dismantle", "actions": ["mouse:right"], "label": "Dismantle", "anchor": "bottomTrailing", "x": -138, "y": -84, "width": 84, "height": 44, "inScene": true}
       ]}},
-      "reason": "This game plays by touch: your left thumb moves, a finger anywhere else aims where it is. Auto starts and stops shooting. Tap to pick. Hold a finger on an upgrade to see it first; letting go picks nothing. + and − change the speed. In your base, touch a building, then Move picks it up, a tap puts it down and R turns it; Dismantle takes it apart. Flick a list to scroll it. Pinch to zoom. In a harvest, tap to launch, then hold to speed it up."
+      "reason": "This game plays by touch: your left thumb moves, a finger anywhere else aims where it is. In a fight, a finger behind your character aims up the field; slide it sideways to aim flat. Auto starts and stops shooting. Tap to pick. Hold a finger on an upgrade to see it first; letting go picks nothing. + and − change the speed. In your base, tap the game's four-arrow icon, then a building, then its new place; R turns it. Touch a building, then Dismantle takes it apart. Flick a list to scroll it. Pinch to zoom. In a harvest, tap to launch, then hold to speed it up."
     },
     "bnet-wow": {
       "settings": {"runtime": "env.FEX_HOSTFEATURES=disableafp,disableavx"},

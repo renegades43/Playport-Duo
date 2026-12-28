@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import Foundation
+
 /// Part of a game's picture that is there in one of its scenes and in no other (BALL x PIT's column of base
 /// buttons), so a layout can show some of its controls in that scene alone. Playport reads the frame on screen
 /// a few times a second (S1Probe's SceneReader) and compares its brightness here, cell by cell.
@@ -68,6 +70,55 @@ public struct SceneMark: Codable, Equatable, Sendable {
         var ab = 0.0, aa = 0.0, bb = 0.0
         for (x, y) in zip(a, b) { ab += (x - ma) * (y - mb); aa += (x - ma) * (x - ma); bb += (y - mb) * (y - mb) }
         return aa > 0 && bb > 0 ? ab / (aa * bb).squareRoot() : 0
+    }
+}
+
+/// BALL x PIT's crosshair, which its fights alone draw, where the pointer is: a pale ring with a darker inside and outside.
+public enum CrosshairMark {
+    /// Its radius in picture heights, from the owner's recording.
+    static let radius = 22.0 / 720
+    /// How far from the pointer its middle may be drawn, in picture heights.
+    static let slack = 6.0 / 720
+    /// The part of the ring that must be paler. The recording: 0.93 and over with it, 0.66 and under without (but for Playport's own round buttons, which the frame lacks).
+    static let match = 0.85
+    static let paler = 20
+
+    /// The square of a frame's pixels to read around a pointer (0...1); nil when it is not whole.
+    public static func part(x: Double, y: Double, width w: Int, height h: Int) -> (x: Int, y: Int, side: Int)? {
+        let half = Int((Double(h) * (radius * 1.5 + slack)).rounded(.up)) + 1
+        let px = Int(x * Double(w)) - half, py = Int(y * Double(h)) - half
+        guard px >= 0, py >= 0, px + 2 * half < w, py + 2 * half < h else { return nil }
+        return (px, py, 2 * half + 1)
+    }
+
+    /// Whether the square (four bytes a pixel, alpha last) of a frame `h` high has the ring.
+    public static func matches(_ bytes: UnsafeRawBufferPointer, side: Int, height h: Int, rowBytes: Int) -> Bool {
+        guard side > 0, bytes.count >= (side - 1) * rowBytes + side * 4 else { return false }
+        func light(_ x: Int, _ y: Int) -> Int {
+            guard x >= 0, y >= 0, x < side, y < side else { return 0 }
+            let i = y * rowBytes + x * 4
+            return (Int(bytes[i]) + 2 * Int(bytes[i + 1]) + Int(bytes[i + 2])) / 4
+        }
+        let scale = Double(h) / 720, turns = 32
+        for r in [21.0, 22, 23] {
+            let spots = (0..<turns).map { n in
+                let a = (Double(n) + 0.5) / Double(turns) * 2 * Double.pi
+                return [1, 0.6, 1.4].map { k in
+                    (Int((r * k * scale * cos(a)).rounded()), Int((r * k * scale * sin(a)).rounded()))
+                }
+            }
+            let reach = Int((slack * Double(h)).rounded(.up)), mid = side / 2
+            for cy in (mid - reach)...(mid + reach) {
+                for cx in (mid - reach)...(mid + reach) {
+                    let hits = spots.count { s in
+                        let ring = light(cx + s[0].0, cy + s[0].1) - paler
+                        return ring > light(cx + s[1].0, cy + s[1].1) && ring > light(cx + s[2].0, cy + s[2].1)
+                    }
+                    if Double(hits) >= match * Double(turns) { return true }
+                }
+            }
+        }
+        return false
     }
 }
 

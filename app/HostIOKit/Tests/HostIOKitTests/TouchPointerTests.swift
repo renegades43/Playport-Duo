@@ -539,8 +539,83 @@ extension TouchPointerTests {
         _ = t.takeOutput()
         tap(&t, 5, 400, 384, at: 5.2)
         out = t.takeOutput()
-        XCTAssertEqual(out.events, [.place(x: 32768, y: 32768)])
+        XCTAssertEqual(out.events, [.place(x: 32768, y: 16384)])
         XCTAssertEqual(out.mouse, [])
+    }
+
+    /// In a fight a finger in the lower half aims up from behind the character and flat from its side or after a slide.
+    func testAFightIsAimedFromBelow() {
+        func at(_ t: inout TouchControls) -> (x: Double, y: Double)? {
+            if case .place(let x, let y)? = t.takeOutput().events.last { (Double(x) / 65536, Double(y) / 65536) } else { nil }
+        }
+        func check(_ got: (x: Double, y: Double)?, _ x: Double, _ y: Double, line: UInt = #line) {
+            guard let got else { return XCTFail("nothing placed", line: line) }
+            XCTAssertEqual(got.x, x, accuracy: 0.002, line: line)
+            XCTAssertEqual(got.y, y, accuracy: 0.002, line: line)
+        }
+        var t = aimFirst
+        t.inPlay = true
+        t.began(1, at: p(400, 300), time: 0)
+        check(at(&t), 0.5, 0.25)                        // behind: up
+        t.moved(1, at: p(510, 300), time: 0.1)
+        check(at(&t), 0.95, 0.93)                       // slid right: flat
+        t.moved(1, at: p(600, 300), time: 0.2)
+        _ = at(&t)
+        t.moved(1, at: p(490, 300), time: 0.3)
+        check(at(&t), 490.0 / 800, 0.25)                // back as far: up again
+        t.moved(1, at: p(380, 300), time: 0.4)
+        check(at(&t), 0.05, 0.93)                       // and flat to the other side
+        t.moved(1, at: p(380, 150), time: 0.5)
+        check(at(&t), 380.0 / 800, 150.0 / 400)         // the upper half is the finger
+        t.ended(1, time: 1)
+        // Beside the field it is flat at once.
+        t.began(1, at: p(640, 300), time: 2)
+        check(at(&t), 0.95, 0.93)
+        t.ended(1, time: 3)
+        // Across the line nothing jumps.
+        t.began(1, at: p(450, 180), time: 4)
+        var last = at(&t)!
+        for step in 1...80 {
+            t.moved(1, at: p(450, 180 + Double(step)), time: 4 + Double(step) / 60)
+            guard let now = at(&t) else { return XCTFail("nothing placed") }
+            XCTAssertLessThan(abs(now.x - last.x) + abs(now.y - last.y), 0.05)
+            last = now
+        }
+        t.ended(1, time: 7)
+        // A tap clicks where it is, and then the aim is back.
+        tap(&t, 1, 400, 300, at: 8)
+        let out = t.takeOutput()
+        XCTAssertEqual(out.mouse, [.left])
+        XCTAssertEqual(out.events.last, .place(x: 32768, y: 49152))
+        for time in [8.2, 8.3, 8.35] { t.tick(time: time) }
+        XCTAssertEqual(t.output.mouse, [])
+        check(at(&t), 0.5, 0.25)
+        XCTAssertFalse(t.needsClock)
+        // A card comes under a resting finger: the pointer goes to it, so it shows its stats.
+        t.began(1, at: p(400, 300), time: 9)
+        _ = t.takeOutput()
+        t.inPlay = false
+        XCTAssertTrue(t.needsClock)
+        t.tick(time: 9.1)
+        check(at(&t), 0.5, 0.75)
+        t.ended(1, time: 10)
+        // No fight, or the base: the finger.
+        t.began(1, at: p(400, 300), time: 11)
+        check(at(&t), 0.5, 0.75)
+        t.ended(1, time: 12)
+        t.inPlay = true
+        t.inBase = true
+        t.began(1, at: p(400, 300), time: 13)
+        check(at(&t), 0.5, 0.75)
+        // A thumb that steers is a fight too, and letting go of the stick keeps the aim.
+        t = aimFirst
+        t.began(4, at: p(100, 300), time: 0)
+        t.moved(4, at: p(100, 250), time: 0.1)
+        t.began(1, at: p(400, 300), time: 1)
+        check(at(&t), 0.5, 0.25)
+        t.ended(4, time: 2)
+        t.moved(1, at: p(401, 300), time: 2.1)
+        check(at(&t), 0.505, 0.25)
     }
 
     /// The menu's three-finger tap picks nothing, whichever finger lifts first and wherever they are.

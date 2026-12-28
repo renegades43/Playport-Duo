@@ -64,6 +64,7 @@
 // - Controls for one scene of the game (PlayportKit Control.inScene): while the
 //   layout has some, the frame on screen is read a few times a second (HostIO's
 //   SceneReader), and they go, touches too, while the game shows another scene.
+//   The same reading looks for the game's crosshair where the pointer rests: a fight (TouchControls.inPlay).
 // - The touch keyboard (HostIOKit TouchKeyboard; TouchKeyboard.dc.html): a
 //   layout's keyboard key, its own close key (both `playport:keyboard`,
 //   HostIO.send) and the in-game menu's Touch keyboard row open and close it.
@@ -215,6 +216,8 @@ final class OnScreenControls: ObservableObject {
     /// Whether the game shows the scene some of the layout's controls are for (SceneMark), read while they are drawn.
     private var scene = SceneWatch()
     private var sceneTask: Task<Void, Never>?
+    /// Whether the game draws its crosshair at the pointer (CrosshairMark).
+    private var crosshair = SceneWatch()
 
     private func watchScene() {
         guard drawn, let layout, !layout.sceneControls.isEmpty, let mark = layout.controls.lazy.compactMap(\.scene).first else {
@@ -222,6 +225,7 @@ final class OnScreenControls: ObservableObject {
             sceneTask = nil
             controls.hidden = []
             controls.inBase = false
+            controls.inPlay = false
             return
         }
         controls.hidden = scene.on == false ? layout.sceneControls : []
@@ -233,10 +237,24 @@ final class OnScreenControls: ObservableObject {
                     let seen = await SceneReader.read(mark)
                     guard !Task.isCancelled else { return }
                     self?.sceneSeen(seen)
+                    await self?.watchCrosshair()
                 }
                 try? await Task.sleep(for: .milliseconds(400))
             }
         }
+    }
+
+    /// Only where the pointer has rested long enough for the frame on screen to have it there.
+    private func watchCrosshair() async {
+        guard let at = controls.placed, CACurrentMediaTime() - at.time > 0.15 else { return }
+        let seen = await SceneReader.crosshair(x: at.x, y: at.y)
+        guard !Task.isCancelled, let seen, let still = controls.placed, still == at else { return }
+        crosshair.observe(seen)
+        let on = crosshair.on == true
+        guard on != controls.inPlay else { return }
+        Self.log("crosshair " + (on ? "on" : "off"))
+        controls.inPlay = on
+        publish()
     }
 
     private func sceneSeen(_ seen: Bool?) {

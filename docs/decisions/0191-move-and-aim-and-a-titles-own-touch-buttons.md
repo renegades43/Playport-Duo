@@ -47,15 +47,15 @@ player should not have to.
   the picture, optional and only this title's), then one right of that column (the launch), starts it. A tap where
   the result's Cool button may be (`harvestDone`), any other tap in the column, Esc, or the in-game menu ends it; time
   does not, as a harvest's clock grows. A finger that has moved over 20 pt is a drag and never presses it.
-- **Move and Dismantle act where the pointer was left** (build 16, the owner's ask). The game's card for a building gives
-  both: Shift and the left button picks it up, the right button dismantles it. A touch on the building leaves the pointer
-  there, so Move is Shift around a click (`with`, a second thing a button holds) and Dismantle the right button. The
-  building then follows a drag, a tap puts it down, and R turns it. Mouse buttons now go up before keys in every
-  layout, so Shift outlasts its click. Dismantle is 16 pt or more from every other button.
-- **Move and Dismantle click only what was just touched** (`forSpot`, after a review). They click once as the finger lifts, still on
+- **Dismantle acts where the pointer was left** (build 16, the owner's ask). The game's card for a building gives the right
+  button for it. A touch on the building leaves the pointer there, and the button clicks. The game asks first. It is
+  16 pt or more from every other button. Mouse buttons now go up before keys in every layout.
+- **No Move button** (build 17). Build 16 had one, Shift around a click; on the phone it did nothing, and the owner moved a
+  building with the game's own four-arrow icon: tap it, the building, then the place. R turns the building.
+- **Dismantle clicks only what was just touched** (`forSpot`, after a review). It clicks once as the finger lifts, still on
   the button and not one of three. A zoom, a flick, the stick, a new scene or a click before it means
-  touching a building first; until then they are dim. In the base a finger always places the pointer where it is, whatever a harvest left behind.
-- **R, Move and Dismantle show only in the base** (the owner's ask). Nothing the game sends out says where it is, so
+  touching a building first; until then it is dim. In the base a finger always places the pointer where it is, whatever a harvest left behind.
+- **R and Dismantle show only in the base** (the owner's ask). Nothing the game sends out says where it is, so
   Playport looks: the column of base buttons at the left of the picture is there in the base and nowhere else (`scene`, 6 by 24
   cells of brightness). About twice a second the frame's corner is compared with it. In 22 frames of
   the owner's recordings and screenshots the base scored 0.93 or higher and the harvest, Build menu and settings 0.33 or lower;
@@ -69,14 +69,27 @@ player should not have to.
   0.04, the pointer leaves the finger for the middle height above it. The recording's 1,701 readings of
   the crosshair set the number: every one under the character was at 0.94 or lower down, and every
   deliberate shot at a low target beside it at 0.92 or higher up. A line at 0.70 would have moved two aims in five.
+- **In a fight the lower half aims from below** (build 17, after the owner's recording of build 16). That number was right only
+  for a character at the bottom: with it higher up, a finger behind it still gave a flat shot that flipped sides. The
+  game turns any aim level with the character, or under it, into one about 12 degrees up. So in a fight a finger in the lower half puts the pointer
+  high above itself, which aims up. A slide 110 pt sideways takes the pointer out to that side's edge and down, which is the
+  flattest aim there is; turning back undoes it from where the finger is. A finger beside the field (the picture's middle half)
+  is flat at once, and one near its sides part of the way. It blends in over 0.08 below the middle.
+- **A fight is where the game draws its crosshair** (`CrosshairMark`). On a card, a hold must stay on what it shows, so Playport has to know.
+  With the scene's reading it looks for the crosshair's ring where the pointer has rested: on at once, off at the second miss.
+  In the recordings' fight frames the ring scored 0.93 or higher, and all else 0.66 or lower but
+  Playport's own round buttons, which are not in the game's frame.
+  A thumb on the stick counts as a fight too. With neither, the strip above is all there is.
 - **A touch's times are UIKit's own** (`UITouch.timestamp`). The three-finger tap may hold a lift back
   until it fails, and a late lift would make a short tap a long one.
 
 ## Costs
 
-- That Shift + click and the right button work this way through Playport, and whether Dismantle asks first, is not proven on a phone.
-- No frame of a fight was at hand for the scene; only the harvest, the menus and Control Center were.
-- On a screen that is not about the Duo's inner one's shape, R, Move and Dismantle always show.
+- Aiming from below is untried on a phone. Aiming exactly level is not possible: the game's own limit is about 12 degrees up.
+- Beside the character but inside the field, a finger in the lower half aims up until it slides: Playport does not know where the character is.
+- Whether the crosshair stays on the upgrade cards is unknown. If it does, a hold on a card's lower half shows nothing.
+- A tap in a fight's lower half takes the aim to the finger for its click, then back.
+- On a screen that is not about the Duo's inner one's shape, R and Dismantle always show.
 - The game's own mode for moving several buildings at once needs a drawn box, which a drag here does not do: it only aims.
 - The harvest button's place is from the owner's screenshots of the Duo's inner screen. If the game moves it, or draws it
   elsewhere on another shape of screen, a hold does nothing: it fails safe, unless Rearrange moves onto that place.
@@ -89,8 +102,6 @@ player should not have to.
 - A tap on an upgrade takes it at once: its stats need a hold.
 - With Auto off, aiming does not shoot. A tap shoots once.
 - A hold in the stick's zone, the lower left, shows nothing: it is the stick's.
-- A character standing high in the field, with the finger under it but above the strip, still shoots flat:
-  Playport does not know where the character is.
 - A quick tap of the left thumb that never becomes a drag clicks, and so aims, in the lower left.
 - BALL x PIT's keys are from player guides, not from the game. + and − are the main keys
   (`0xBB`, `0xBD`); if the game wants the number pad's they are `0x6B` and `0x6D`.

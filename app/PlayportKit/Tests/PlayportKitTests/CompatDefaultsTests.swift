@@ -206,14 +206,12 @@ final class CompatDefaultsTests: XCTestCase {
         XCTAssertEqual(entry.controls, .moveAim)
         XCTAssertEqual(entry.settings, LaunchSettings())
         let layout = try XCTUnwrap(entry.layouts[.moveAim])
-        XCTAssertEqual(layout.controls.map(\.id), ["pointer", "move", "pause", "faster", "slower", "auto", "rotate", "rearrange", "dismantle"])
-        XCTAssertEqual(["pause", "faster", "slower", "auto", "rotate", "rearrange", "dismantle"].map { layout.control($0)?.actions },
+        XCTAssertEqual(layout.controls.map(\.id), ["pointer", "move", "pause", "faster", "slower", "auto", "rotate", "dismantle"])
+        XCTAssertEqual(["pause", "faster", "slower", "auto", "rotate", "dismantle"].map { layout.control($0)?.actions },
                        [[.key(0x1B, [])], [.key(0xBB, [])], [.key(0xBD, [])], [.key(0x46, [])], [.key(0x52, [])],
-                        [.mouse(.left)], [.mouse(.right)]])
-        XCTAssertEqual(layout.controls.filter { $0.with != nil }.map(\.id), ["rearrange"])
-        XCTAssertEqual(layout.control("rearrange")?.with, .key(0x10, []))
-        XCTAssertEqual(layout.sceneControls, ["rotate", "rearrange", "dismantle"])
-        XCTAssertEqual(layout.targets(width: 951, height: 669, insets: ControlInsets()).filter(\.forSpot).map(\.id), ["rearrange", "dismantle"])
+                        [.mouse(.right)]])
+        XCTAssertEqual(layout.sceneControls, ["rotate", "dismantle"])
+        XCTAssertEqual(layout.targets(width: 951, height: 669, insets: ControlInsets()).filter(\.forSpot).map(\.id), ["dismantle"])
         XCTAssertEqual(Set(layout.controls.map(\.behaviour)), [.hold])
         // The parts it shares with the preset stay the preset's, but here a finger aims and only a tap presses.
         XCTAssertEqual(layout.control("move"), ControlLayout.moveAim().control("move"))
@@ -247,14 +245,13 @@ final class CompatDefaultsTests: XCTestCase {
                                              controllerConnected: false).drawnLayout, .moveAim())
     }
 
-    /// A scene and a held key along with a button go only where they work.
-    func testASceneAndAHeldKeyAreChecked() throws {
+    /// A scene goes only where it works.
+    func testASceneIsChecked() throws {
         func problem(_ json: String) throws -> String? {
             try JSONDecoder().decode(Control.self, from: Data(json.utf8)).problem
         }
         let button = #""id": "b", "actions": ["mouse:left"], "label": "B", "anchor": "bottomTrailing", "x": -34, "y": -34, "width": 44, "height": 44"#
-        XCTAssertNil(try problem("{\(button), \"with\": \"key:0x10\", \"inScene\": true}"))
-        XCTAssertNotNil(try problem("{\(button), \"with\": \"key:0x10\", \"behaviour\": \"toggle\"}"))
+        XCTAssertNil(try problem("{\(button), \"inScene\": true}"))
         XCTAssertNotNil(try problem("{\(button), \"scene\": {\"aspect\": 1.4, \"width\": 0.2, \"height\": 0.7, \"columns\": 6, \"cells\": \"00\"}}"))
         // Nothing hides without a scene to tell.
         var layout = ControlLayout.moveAim()
