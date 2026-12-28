@@ -17,7 +17,7 @@ public struct SceneMark: Codable, Equatable, Sendable {
         self.aspect = aspect; self.width = width; self.height = height; self.columns = columns; self.cells = cells
     }
 
-    /// Sean's recordings: 0.93 and over in the base, 0.33 and under elsewhere.
+    /// Kosch's recordings: 0.93 and over in the base, 0.33 and under elsewhere.
     static let match = 0.75
 
     var values: [Double]? {
